@@ -1,0 +1,13 @@
+Semarchy Labs: SDP data quality report
+Copyright 2026 Semarchy
+
+Semarchy Labs project: experimental. Not a Semarchy product and not covered by Semarchy
+Support, SLAs or maintenance agreements. Use it in sandbox environments only, and review
+everything it generates or sends before any deployment.
+
+This repository contains an agent plugin (skills, agents, command-line tools), data product
+sources and synthetic demo data, licensed under the Apache License, Version 2.0.
+
+The Semarchy Platform CLI (sem), the Semarchy Design CLI (sem-design) and the Semarchy Data
+Platform are NOT part of this repository. They are distributed by Semarchy under their own
+license agreements; users install them from Semarchy's download pages.

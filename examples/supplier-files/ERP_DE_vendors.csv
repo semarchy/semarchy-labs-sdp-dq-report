@@ -1,0 +1,61 @@
+VendorCode,LegalName,Land,CurrencyCode,TaxId,Category,Active,ContactEmail
+K-7001,Rennic Electronics BV,NL,EUR,,RAW_MATERIAL,N,einkauf@rennic.example.org
+K-7002,Yarrow Coatings GmbH,AT,EUR,,RAW_MATERIAL,Y,einkauf@yarrow.example.org
+K-7003,Isard Tooling Sp. z o.o.,PL,PLN,PL8423442088,RAW_MATERIAL,Y,einkauf@@example.org
+K-7004,BELLIS PAPER,FR,EUR,FR75980911000,CAPEX,Y,einkauf@orsay.example.org
+K-7005,Esker Electronics KG,D,EUR,DE366594476,CAPEX,Y,einkauf@esker.example.org
+K-7006,Orsay Coatings BV,E,EUR,ESB98173425,INDIRECT,Y,einkauf@orsay.example.org
+K-7007,Selva Fasteners Sp. z o.o.,PL,PLN,PL4690622079,CAPEX,Y,einkauf@selva.example.org
+K-7008,Grisel Office Supplies GmbH,A,EUR,ATU59407058,RAW_MATERIAL,Y,einkauf@grisel.example.org
+K-7009, Ulmen Glass GmbH,D,EUR,DE322994878,INDIRECT,Y,einkauf@ulmen.example.org
+K-7010,Grisel Glass KG,D,EUR,DE727171775,CAPEX,yes,einkauf@grisel.example.org
+K-7011,Tamsin Chemicals GmbH  ,A,EUR,ATU87548844,CAPEX,Y,einkauf@tamsin.example.org
+K-7012,Ellis Packaging KG,Deutschland,EUR,DE565668591,SERVICES,Y,einkauf@ellis.example.org
+K-7013,N/A,NL,EUR,NL763427679B01,SERVICES,Y,einkauf@torvald.example.org
+K-7014,Corvin Textiles GmbH,A,EUR,ATU87506592,CAPEX,Y,einkauf@corvin.example.org
+K-7015,Halden Plastics SA,FR,EUR,FR16749619788,SERVICES,Y,einkauf@halden.example.org
+K-7016,Fennic Facility Services GmbH,D,EUR,DE253675240,CAPEX,N,einkauf@fennic.example.org
+K-7017,Ulmen Chemicals Sp. z o.o.,PL,PLN,PL4075575322,SERVICES,Y,einkauf@ulmen.example.org
+K-7018,Pellam-Facility Services,FR,EUR,FR67090172344,INDIRECT,Y,einkauf@xandor.example.org
+K-7019,Vireo Packaging Sp. z o.o.,PL,PLN,PL1175525414,INDIRECT,Y,einkauf@vireo.example.org
+K-7020,Pruvot Plastics GmbH,A,EUR,ATU59234642,CAPEX,Y,einkauf@pruvot.example.org
+K-7021,Yarrow Plastics AG,D,EUR,DE751767659,CAPEX,0,einkauf@yarrow.example.org
+K-7022,Pruvot Office Supplies KG,D,EUR,DE473582871,INDIRECT,Ja,einkauf@pruvot.example.org
+K-7023,Ilvane Logistics SAS,FR,EUR,FR35247231535,SERVICES,Y,einkauf@ilvane.example.org
+K-7024,Pellam Logistics GmbH,D,EUR,DE164598131,CAPEX,Y,einkauf@pellam.example.org
+K-7025,Uvalde Labels GmbH,D,DEM,DE408372182,RAW_MATERIAL,Y,einkauf@uvalde.example.org
+K-7026,Nadir Coatings GmbH,AT,EUR,ATU77250702,SERVICES,Y,einkauf@nadir.example.org
+K-7027,Ostrel Components Inc,US,USD,,SERVICES,Y,einkauf@ostrel.example.org
+K-7028,Kestrel Electronics GmbH,Kosovo,EUR,,INDIRECT,Y,einkauf@kestrel.example.org
+K-7029,Torvald Textiles SA,E,EUR,ESB95903959,INDIRECT,Y,einkauf@torvald.example.org
+K-7030,Wendel Electronics BV,NL,EUR,NL063659637B01,LOGISTICS,Y,einkauf@wendel.example.org
+K-7031,Garnet Chemicals SA,CH,CHF,CHE031503427,RAW_MATERIAL,Y,einkauf@garnet.example.org
+K-7032,Isard Components Inc,US,USD,,CAPEX,Y,einkauf@isard.example.org
+K-7033,Dorval Metals Inc,US,USD,,LOGISTICS,Y,einkauf@dorval.example.org
+K-7034,Fallow Plastics SAS,FR,EUR,FR98546288042,INDIRECT,Y,einkauf@fallow.example.org
+K-7035,Marlow Packaging KG,D,EUR,DE240626479,LOGISTICS,Y,einkauf@marlow.example.org
+K-7036,Calder Facility Services GmbH,Österreich,EUR,ATU95314059,INDIRECT,Y,einkauf@calder.example.org
+K-7037,Delmar Tooling AG,D,EUR,DE231359962,RAW_MATERIAL,Y,einkauf@delmar.example.org
+K-7038,Brisa-Plastics,FR,EUR,FR88687454128,RAW_MATERIAL,Y,einkauf@norrin.example.org
+K-7039,Ostrel Logistics AG,D,EUR,DE156317580,LOGISTICS,Y,einkauf@ostrel.example.org
+K-7040,Dorval Coatings SA,CH,CHF,CHE400279071,SERVICES,Y,einkauf at example.org
+K-7041,Jessop Metals AG,Deutschland,EUR,DE016377401,LOGISTICS,N,einkauf@jessop.example.org
+K-7042,Corvin Facility Services GmbH,D,eur,DE849777649,LOGISTICS,Y,einkauf@corvin.example.org
+K-7043,N/A,D,EUR,DE266250846,RAW_MATERIAL,Y,einkauf@yarrow.example.org
+K-7044,Wexham Components AG,D,EUR,DE673161978,RAW_MATERIAL,Y,einkauf@wexham.example.org
+K-7045,Kerrin Components KG,D,EUR,DE919540083,CAPEX,Y,einkauf@kerrin.example.org
+K-7046,Quillon Packaging AG,Deutschland,EUR,DE608667426,CAPEX,N,einkauf@quillon.example.org
+K-7047,Bellis-Office Supplies,FR,EUR,FR52533269093,RAW_MATERIAL,Y,einkauf@ulmen.example.org
+K-7048,Pruvot Components GmbH,D,EUR,DE414330291,CAPEX,Y,einkauf@pruvot.example.org
+K-7049,Uvalde Components Sp. z o.o.,PL,PLN,PL0694500653,CAPEX,N,einkauf@uvalde.example.org
+K-7050,Quillon Office Supplies GmbH,DE,EUR,DE853437571,SERVICES,Y,einkauf@quillon.example.org
+K-7051,Arvel Metals GmbH,Österreich,EUR,ATU98650810,CAPEX,Y,einkauf@arvel.example.org
+K-7052,Isard Glass Sp. z o.o.,PL,PLN,PL4385339349,INDIRECT,Y,einkauf@isard.example.org
+K-7053,Norrin Paper SRL,IT,EUR,IT50826189505,INDIRECT,Y,einkauf@norrin.example.org
+K-7054,Bellis Components Holding,FR,EUR,FR36267031194,CAPEX,Y,einkauf@wendel.example.org
+K-7055,Rennic Chemicals GmbH,D,eur,DE640810863,CAPEX,Y,einkauf@rennic.example.org
+K-7056,Harrow Coatings SARL,FR,EUR,,LOGISTICS,Y,einkauf@harrow.example.org
+K-7057,Delmar   Office Supplies Inc,US,USD,,LOGISTICS,Y,einkauf@delmar.example.org
+K-7058,Halden Packaging Group,FR,EUR,FR86944925424,SERVICES,Y,einkauf@lumen.example.org
+K-7516,Fennic Facility Services Gmbh,D,EUR,DE253675240,CAPEX,N,buchhaltung@fennic.example.org
+K-7520,Pruvot Plastics Gmbh,A,EUR,ATU59234642,CAPEX,Y,buchhaltung@pruvot.example.org

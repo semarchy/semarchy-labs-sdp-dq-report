@@ -1,0 +1,29 @@
+{
+  "_comment": "Copy to sdp-toolkit.config.json (git-ignored) at the project root, or let a skill create it by asking you. Never put secrets here: tokens, API keys and passwords stay in .env or in the CLI sign-in.",
+  "tenant": {
+    "url": "https://<tenant>.semarchy.net",
+    "semProfile": "<profile listed by `sem profiles`>"
+  },
+  "governanceRules": {
+    "dataLocation": "<data location of the GovernanceRules data product>",
+    "mcpServer": "governance-rules",
+    "entity": "GovernanceRule",
+    "inForceFilter": "LifecycleStatus = 'APPROVED'"
+  },
+  "referenceData": {
+    "dataLocation": "<data location of the ReferenceData data product, or empty>",
+    "mcpServer": ""
+  },
+  "ticketing": {
+    "system": "github | jira | none",
+    "github": { "repo": "<owner>/<name>" },
+    "jira": { "site": "https://<site>.atlassian.net", "project": "<KEY>", "issueType": "Task" }
+  },
+  "dataProducts": {
+    "<DataProduct>": {
+      "folder": "<path to the data product folder, holding src/<DataProduct>>",
+      "dataLocation": "<data location where it is deployed (test)>",
+      "mcpServer": "<name of its MCP server in Claude Code, or empty>"
+    }
+  }
+}

@@ -1,0 +1,323 @@
+{
+  "_comment": "Profile configuration of the dq-report skill, one per data product. Copy it next to the data product (for example <DataProduct>/dq-report/profile-config.json) and adapt sources and checks. Paths are relative to this file. The tenant and the data locations come from sdp-toolkit.config.json unless set here (tenant, dataLocation, referenceData.dataLocation).",
+  "dataProduct": "Customer360",
+  "entity": "Customer",
+  "entityLabel": "customer",
+  "entityLabelPlural": "customers",
+  "sourcesFolder": "../sources",
+  "output": "../output/dq-report",
+  "idField": "id",
+  "nameField": "name",
+  "sources": [
+    {
+      "name": "CRM",
+      "format": "csv",
+      "file": "^CRM.*\\.csv$",
+      "separator": ";",
+      "fields": {
+        "id": "AccountId",
+        "name": "AccountName",
+        "city": "City",
+        "country": "Country",
+        "language": "Language",
+        "currency": "Currency",
+        "taxId": "VatNumber",
+        "lei": "LEI",
+        "status": {
+          "from": "Blocked",
+          "nonEmpty": "BLOCKED",
+          "empty": "ACTIVE"
+        },
+        "blockReason": "BlockReason"
+      }
+    },
+    {
+      "name": "ECOM",
+      "format": "json",
+      "file": "^ECOM.*\\.json$",
+      "records": "customers",
+      "fields": {
+        "id": "customerId",
+        "name": "legalName",
+        "city": "address.city",
+        "country": "address.country",
+        "language": "preferredLanguage",
+        "currency": "currency",
+        "taxId": "taxNumber",
+        "lei": "lei",
+        "status": {
+          "from": "state",
+          "match": "BLOCK|REJECT",
+          "then": "BLOCKED",
+          "else": "ACTIVE"
+        }
+      }
+    },
+    {
+      "name": "CRM",
+      "entity": "Contact",
+      "format": "csv",
+      "file": "^CRM_contacts.*\\.csv$",
+      "separator": ";",
+      "fields": {
+        "id": "ContactId",
+        "customerId": "AccountId",
+        "name": "FullName",
+        "email": "Email",
+        "status": "Status",
+        "primary": "IsPrimary"
+      }
+    },
+    {
+      "_comment": "Optional: the records already loaded in the data location of the data product (master records, view MI). Remove when profiling exports only.",
+      "name": "LOADED",
+      "format": "rest",
+      "_comment_entity": "Its own entity, never the entity of the exports: the loaded records are copies of the exported ones, and one entity would count every customer twice.",
+      "entity": "LoadedCustomer",
+      "view": "MI",
+      "fields": {
+        "id": "SourceID",
+        "name": "Name",
+        "country": "Country",
+        "taxId": "TaxId"
+      },
+      "restEntity": "Customer"
+    }
+  ],
+  "checks": [
+    {
+      "id": "country-non-iso",
+      "type": "reference",
+      "field": "country",
+      "entity": "Country",
+      "codeAttribute": "Code",
+      "mapping": { "codeSet": "COUNTRY" },
+      "matchOn": ["Name"],
+      "title": "Countries not written as ISO codes",
+      "definition": "Country is not an ISO 3166 alpha-2 code of the ReferenceData Country code set."
+    },
+    {
+      "id": "currency-non-iso",
+      "type": "reference",
+      "field": "currency",
+      "entity": "Currency",
+      "title": "Currencies not written as ISO codes",
+      "definition": "Currency is not an ISO 4217 code of the ReferenceData Currency code set."
+    },
+    {
+      "id": "language-non-iso",
+      "type": "reference",
+      "field": "language",
+      "entity": "Language",
+      "title": "Languages not written as ISO codes",
+      "definition": "Language is not an ISO 639-1 code of the ReferenceData Language code set."
+    },
+    {
+      "id": "lei-invalid",
+      "type": "format",
+      "field": "lei",
+      "pattern": "^[A-Z0-9]{18}[0-9]{2}$",
+      "checksum": "mod97",
+      "upperCase": true,
+      "title": "LEIs with a wrong format or check digit",
+      "definition": "LEI present but not 18 characters plus 2 check digits, or failing the ISO 17442 mod-97 check (after upper-casing)."
+    },
+    {
+      "id": "country-not-approved",
+      "type": "reference-flag",
+      "field": "country",
+      "entity": "Country",
+      "matchOn": [
+        "Code",
+        "Iso3",
+        "Name"
+      ],
+      "aliases": {
+        "USA": "US",
+        "UK": "GB",
+        "Deutschland": "DE"
+      },
+      "attribute": "ApprovedForBusiness",
+      "flagged": false,
+      "title": "Customers in countries not approved for business",
+      "definition": "Country resolves to a ReferenceData Country with ApprovedForBusiness = false."
+    },
+    {
+      "id": "no-identifier",
+      "type": "missing-all",
+      "fields": [
+        "lei",
+        "taxId"
+      ],
+      "title": "Customers with no LEI and no tax number",
+      "definition": "Neither an LEI nor a tax registration number: the record cannot be matched on an identifier."
+    },
+    {
+      "id": "test-records",
+      "type": "matches",
+      "field": "name",
+      "pattern": "\\b(test|dummy|do not use|sample)\\b|^x{3,}",
+      "excludeFromDuplicates": true,
+      "title": "Test records",
+      "definition": "Name says test, dummy, sample or do not use."
+    },
+    {
+      "id": "vat-country-mismatch",
+      "type": "rule",
+      "family": "consistency",
+      "if": {
+        "all": [
+          {
+            "field": "taxId",
+            "op": "matches",
+            "value": "^[A-Z]{2}"
+          },
+          {
+            "field": "country",
+            "op": "notEmpty"
+          }
+        ]
+      },
+      "then": {
+        "field": "taxId",
+        "op": "startsWith",
+        "valueField": "country"
+      },
+      "title": "VAT numbers of another country",
+      "definition": "An EU VAT number starts with the country code of the address."
+    },
+    {
+      "id": "blocked-without-reason",
+      "type": "rule",
+      "if": {
+        "field": "status",
+        "op": "eq",
+        "value": "BLOCKED"
+      },
+      "then": {
+        "field": "blockReason",
+        "op": "notEmpty"
+      },
+      "title": "Blocked customers with no reason",
+      "definition": "A blocked customer has a block reason."
+    },
+    {
+      "id": "customer-without-contact",
+      "type": "cardinality",
+      "children": {
+        "entity": "Contact",
+        "field": "customerId"
+      },
+      "sameSource": true,
+      "min": 1,
+      "title": "Customers with no contact",
+      "definition": "Every customer has at least one contact in the same source."
+    },
+    {
+      "id": "several-primary-contacts",
+      "type": "cardinality",
+      "children": {
+        "entity": "Contact",
+        "field": "customerId"
+      },
+      "sameSource": true,
+      "where": {
+        "field": "primary",
+        "op": "eq",
+        "value": "Y"
+      },
+      "max": 1,
+      "title": "Customers with several primary contacts",
+      "definition": "A customer has at most one primary contact."
+    },
+    {
+      "id": "orphan-contacts",
+      "type": "orphan",
+      "entity": "Contact",
+      "field": "customerId",
+      "target": {
+        "entity": "Customer",
+        "field": "id"
+      },
+      "sameSource": true,
+      "title": "Contacts of unknown customers",
+      "definition": "The customer of a contact exists in the customer export of the same source."
+    },
+    {
+      "id": "active-contact-blocked-customer",
+      "type": "rule",
+      "entity": "Contact",
+      "join": {
+        "entity": "Customer",
+        "field": "customerId",
+        "key": "id",
+        "sameSource": true
+      },
+      "if": {
+        "field": "parent.status",
+        "op": "eq",
+        "value": "BLOCKED"
+      },
+      "then": {
+        "field": "status",
+        "op": "ne",
+        "value": "ACTIVE"
+      },
+      "title": "Active contacts of blocked customers",
+      "definition": "A contact of a blocked customer is not active."
+    },
+    {
+      "id": "duplicates",
+      "type": "duplicates",
+      "exclude": [
+        "test-records"
+      ],
+      "keys": [
+        {
+          "label": "LEI",
+          "fields": [
+            "lei"
+          ],
+          "validIf": "lei-invalid"
+        },
+        {
+          "label": "tax number in the same country",
+          "fields": [
+            {
+              "field": "country",
+              "resolve": {
+                "entity": "Country",
+                "matchOn": [
+                  "Code",
+                  "Iso3",
+                  "Name"
+                ]
+              }
+            },
+            "taxId"
+          ]
+        }
+      ],
+      "title": "The same customer recorded several times",
+      "definition": "Records sharing a valid LEI, then records sharing a tax number in the same country (test records excluded)."
+    },
+    {
+      "id": "duplicate-conflicts",
+      "type": "duplicate-conflicts",
+      "of": "duplicates",
+      "fields": [
+        "status",
+        "city"
+      ],
+      "title": "Duplicates that disagree",
+      "definition": "Duplicate groups whose records disagree on the status (blocked in one, active in another) or on the city."
+    },
+    {
+      "id": "unregistered-source",
+      "type": "unregistered-source",
+      "entity": "SourceSystem",
+      "title": "Source systems not registered",
+      "definition": "The source of the records is not a ReferenceData SourceSystem."
+    }
+  ]
+}

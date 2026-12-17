@@ -1,0 +1,19 @@
+{
+  "$comment": "Compatibility of sdp-dq-report (not read by Claude Code): what it requires, what it works with when installed, the versions it was tested with.",
+  "requires": {
+    "node": ">=20",
+    "sem": "*"
+  },
+  "optional": {
+    "sdp-data-product": ">=0.6.0 (implements the kept tickets)",
+    "sdp-governance": "rules in force, governance gaps",
+    "sdp-reference-data": "reference checks, contributions",
+    "gh": "GitHub tickets"
+  },
+  "testedWith": {
+    "sdp-data-product": [
+      "0.8.0"
+    ]
+  },
+  "status": "labs"
+}
