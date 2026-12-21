@@ -122,9 +122,10 @@ const TOOLS = {
   node: () => (Number(process.versions.node.split('.')[0]) >= 18 ? `node ${process.versions.node}` : null),
   sem: () => (run('sem', ['version']) != null ? 'sem CLI' : null),
   'sem sign-in': () => {
-    const { token, expiresAt } = semSession(); if (!token) return null;
-    const min = expiresAt && !isNaN(expiresAt) ? Math.round((expiresAt - Date.now()) / 60e3) : null;
-    return `signed in (token not shown)${min != null ? `, expires in ${min} min${min < 30 ? ': sign in again (\`sem auth login\`) before a long session' : ''}` : ''}`;
+    // the token lasts minutes but sem renews it at each call: its expiry is no reason to sign in
+    // again (rehearsal 18 Dec: "expires in 5 min" repeated for hours of a working session)
+    const { token } = semSession(); if (!token) return null;
+    return 'signed in (token not shown; sem renews it at each call)';
   },
   python: () => run('python', ['--version']) || run('python3', ['--version']),
   pyyaml: () => (run('python', ['-c', 'import yaml']) != null || run('python3', ['-c', 'import yaml']) != null ? 'PyYAML' : null),
@@ -146,9 +147,11 @@ export function doctor(cfg, skill, dp) {
   for (const n of NEEDS[skill](dp).map((x) => (typeof x === 'string' ? { key: x } : x)).filter((x) => !x.when || x.when(cfg)))
     rows.push(miss.has(n.key) ? { item: `context ${n.key}`, ok: false, detail: 'ask the user, then `toolkit-config.mjs set`' }
       : { item: `context ${n.key}`, ok: true, detail: typeof getKey(cfg, n.key) === 'object' ? 'set' : String(getKey(cfg, n.key)) });
-  // the MCP server of the governance rules: connected, or the skill falls back to REST (slower)
-  const mcp = getKey(cfg, 'governanceRules.mcpServer');
-  if (mcp && !empty(mcp) && ['governance-check', 'dq-report'].includes(skill)) {
+  // the MCP servers of the referentials: connected, or the skill falls back to REST (slower).
+  // ReferenceData too since 18 Dec: the design reads it through MCP, as it reads the rules
+  for (const [key, skills] of [['governanceRules.mcpServer', ['governance-check', 'dq-report']], ['referenceData.mcpServer', ['reference-data']]]) {
+    const mcp = getKey(cfg, key);
+    if (!mcp || empty(mcp) || !skills.includes(skill)) continue;
     const out = run('claude', ['mcp', 'get', mcp]);
     const st = ((out || '').match(/Status:\s*(.+)/) || [])[1] || '';
     const ok = /connected/i.test(st) && !/fail|needs/i.test(st);
@@ -201,8 +204,14 @@ function setKey(cfg, key, raw) {
 }
 
 if (/toolkit-config\.mjs$/.test(process.argv[1] || '')) {
-  const [cmd, a1, a2] = args.filter((x, i) => !x.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
+  let [cmd, a1, a2] = args.filter((x, i) => !x.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
   const cfg = loadConfig();
+  if (cmd === 'check' || cmd === 'doctor') {
+    // rehearsal 18 Dec: `doctor sdp-dq-report` (the plugin name) ended in a stack trace
+    const PLUGIN = { 'sdp-dq-report': 'dq-report', 'sdp-governance': 'governance-check', 'sdp-reference-data': 'reference-data' };
+    a1 = PLUGIN[a1] || a1;
+    if (!DOCTOR[a1]) { console.error(`unknown skill ${a1 || '(none)'}: use one of ${Object.keys(DOCTOR).join(', ')}`); process.exit(2); }
+  }
   if (cmd === 'check') {
     const m = missing(cfg, a1, opt('data-product'));
     if (!fs.existsSync(CONFIG_FILE)) console.log(`no ${path.basename(CONFIG_FILE)} yet: it is created by the first set`);

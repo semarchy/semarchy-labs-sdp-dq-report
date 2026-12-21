@@ -159,19 +159,25 @@ export function buildContributions(dir) {
     }
     taken.add(code); seenTitle.set(t, code); return code;
   };
-  const asRule = (r, ctx) => {
+  // rehearsal 18 Dec (2): DQ-105 came back from Rule review with no ImplementationPattern (the steward
+  // only adds the scope), so the next design did not know it was a validation: the rule says it,
+  // from the auditor's implementationPattern or else from the ticket type of its finding
+  const PATTERN = { validation: 'VALIDATION', enrichment: 'ENRICHER', matching: 'MATCHING_SURVIVORSHIP' };
+  const PATTERNS = ['VALIDATION', 'ENRICHER', 'PRIVILEGE_ROW_FILTER', 'MATCHING_SURVIVORSHIP', 'WORKFLOW', 'RETENTION_POLICY', 'DESCRIPTION_AI_INSTRUCTION', 'NAMING_CONVENTION', 'REFERENCE_ENTITY'];
+  const asRule = (r, ctx, ticket) => {
     if (!r?.code || !r.title || !r.statement || !RULE_LEVELS.includes(r.requirementLevel) || !r.category) return false;
+    const pattern = PATTERNS.includes(r.implementationPattern) ? r.implementationPattern : PATTERN[ticket] ?? null;
     const code = numberRule(r.code, r.title);
-    out['governance-rules'].push({ key: code, item: code, record: { Code: cut(code, 50), Title: cut(r.title, 200), Statement: cut(r.statement, 4000), Rationale: cut([r.rationale, ctx && `Proposed by dq-report (${DP}) on ${on}: ${ctx}`].filter(Boolean).join(' '), 4000), RequirementLevel: r.requirementLevel, Category: r.category, LifecycleStatus: 'IN_REVIEW' } });
+    out['governance-rules'].push({ key: code, item: code, record: { Code: cut(code, 50), Title: cut(r.title, 200), Statement: cut(r.statement, 4000), Rationale: cut([r.rationale, ctx && `Proposed by dq-report (${DP}) on ${on}: ${ctx}`].filter(Boolean).join(' '), 4000), RequirementLevel: r.requirementLevel, Category: r.category, ...(pattern ? { ImplementationPattern: pattern } : {}), LifecycleStatus: 'IN_REVIEW' } });
     return true;
   };
   for (const g of gaps) {
-    if (asRule(g.rule, `finding ${g.id || g.title}${g.count != null ? ` (${g.count} record(s))` : ''}.`)) continue;
+    if (asRule(g.rule, `finding ${g.id || g.title}${g.count != null ? ` (${g.count} record(s))` : ''}.`, g.ticket)) continue;
     const k = reqKey(DP, g.id || g.title, 'MISSING_RULE');
     out['governance-gaps'].push({ key: k, record: { RequestKey: k, Kind: 'MISSING_RULE', Subject: cut(g.title, 100), ProposedText: cut(g.fix, 4000), RequestingDataProduct: DP, FindingId: cut(g.id, 100), RecordCount: g.count ?? null, Evidence: cut([g.definition || g.evidence, g.impact && `Impact: ${g.impact}`].filter(Boolean).join(' '), 4000), RequestedBy: by, RequestedOn: on, Status: 'SUBMITTED' } });
   }
   for (const c of C.governance) {
-    if ((c.kind || 'MISSING_RULE') === 'MISSING_RULE' && asRule(c.rule, [c.findingId && `finding ${c.findingId}`, c.evidence].filter(Boolean).join('. '))) continue;
+    if ((c.kind || 'MISSING_RULE') === 'MISSING_RULE' && asRule(c.rule, [c.findingId && `finding ${c.findingId}`, c.evidence].filter(Boolean).join('. '), AF[c.findingId]?.ticket)) continue;
     const k = reqKey(DP, c.findingId || 'agent', c.kind, c.subject);
     out['governance-gaps'].push({ key: k, record: { RequestKey: k, Kind: c.kind || 'MISSING_RULE', Subject: cut(c.subject, 100), ProposedText: cut(c.text, 4000), RequestingDataProduct: DP, FindingId: cut(c.findingId, 100), Evidence: cut(c.evidence, 4000), RequestedBy: by, RequestedOn: on, Status: 'SUBMITTED' } });
   }

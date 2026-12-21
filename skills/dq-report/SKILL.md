@@ -35,11 +35,23 @@ a tenant is used, `gh` for GitHub tickets) and fix what it reports with the user
 - The auditor's instructions (also when you audit a family yourself): `<plugin>/agents/dq-auditor.md`.
 
 ## Decide
+- **Where the audit runs.** The audit takes many steps; each one re-reads the whole conversation.
+  When the conversation already holds other work (a design, an earlier skill), or
+  whenever the agent can launch subagents, run the script steps in the `sdp-dq-report:dq-audit-runner`
+  agent (fresh context) and keep only its summaries here. The flow: § 0 (context) here; the runner
+  in mode `propose` when there is no configuration, its table shown to the user; the runner in mode
+  `prepare` (§ 1, § 2) with their decisions; **here**, in one message, one `sdp-dq-report:dq-auditor`
+  per family it returned (§ 3, in parallel: a subagent cannot launch subagents, so only this session
+  can); the runner in mode `finish` (findings.json, § 4); then § 5 (serve) and § 6 here. The runner's
+  mode `audit` does all of it alone, family after family, for a host that runs only one subagent at a
+  time. Do the steps yourself only when no subagent can be launched. Either way, never read
+  `inventory.json`, `profile.json` or `rules.json` whole: the scripts print summaries.
 - **No profile configuration** (`<DP folder>/dq-report/profile-config.json`): propose the checks first,
   with the user: [propose-checks](references/recipes/propose-checks.md). With one, it is fixed: two
   reports compare.
-- **Families**: one `dq-auditor` per family present, launched in one message, when there are three
-  families or more; otherwise audit them yourself, one after the other.
+- **Families**: only the families whose findings counted records are read (the build fills the
+  others), one `dq-auditor` per such family, all launched in one message, whatever their number.
+  Without subagents, audit them yourself, one after the other.
 - **GovernanceRules known**: findings cite the rules in force, gaps can be sent. **ReferenceData
   known**: reference checks read its code sets and mappings, missing ones can be sent; offline
   `format` / `allowed-values` checks on a code-set field (country, currency...) are proposed as

@@ -260,10 +260,20 @@ http.createServer(async (req, res) => {
   try {
     if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/report')) return send(200, page(), 'text/html');
     if (req.method === 'GET' && u.pathname === '/api/issues') return send(200, tickets().map(({ body, ...t }) => t));
+    if (req.method === 'GET' && u.pathname === '/api/served') return send(200, { dir: DIR, pid: process.pid });
     const m = /^\/api\/issues\/([\w.-]+)$/.exec(u.pathname);
     if (req.method === 'POST' && m) { const [c, b] = await create(m[1]); return send(c, b); }
     const mc = /^\/api\/contributions\/([\w-]+)$/.exec(u.pathname);
     if (req.method === 'POST' && mc) { const { status, ...b } = await pushContribution(DIR, mc[1], { item: u.searchParams.get('item'), dryRun: DRY }); console.log(`${new Date().toISOString()} contribution ${mc[1]} [${b.item ?? '?'}] HTTP ${status}${b.dryRun ? ' dry run' : ''}: ${b.error ? `FAILED ${b.error}` : `sent ${b.toSend ?? 0}, skipped ${b.skipped ?? 0}, load ${b.loadId ?? '-'}, landed ${b.landed ?? '-'}`}${b.warning ? ` WARNING ${b.warning}` : ''}`); return send(status, b); }
     send(404, { error: 'not found' });
   } catch (e) { console.error(`${new Date().toISOString()} ${req.method} ${req.url} FAILED: ${e.message}`); try { send(500, { error: /nothing was sent/.test(e.message) ? e.message : `${e.message}: nothing was sent, retry` }); } catch {} }
+}).on('error', async (e) => {
+  // rehearsal 18 Dec: a busy port ended with exit 0 and the old server kept serving the old report;
+  // (2) the server of an earlier session still held the port: say which folder and process it is
+  if (e.code !== 'EADDRINUSE') { console.error(`server error: ${e.message}`); process.exit(1); }
+  const url = `http://localhost:${PORT}/`;
+  const other = await fetch(`${url}api/served`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (other && path.resolve(other.dir) === DIR) { console.log(`Data quality report: ${url}  (already served by process ${other.pid}, which reads this folder at each request)`); process.exit(0); }
+  console.error(other ? `port ${PORT} is busy: process ${other.pid} serves the report of ${other.dir}. Stop that process, or use --port <n>.` : `port ${PORT} is busy (not a report server). Use --port <n>.`);
+  process.exit(1);
 }).listen(PORT, HOST, () => console.log(`Data quality report: http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/  (Ctrl+C to stop)`));

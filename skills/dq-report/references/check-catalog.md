@@ -96,7 +96,7 @@ Sources declare their `entity`; a check names the entity it reads and the one it
 | Type | What it finds | Example | Ticket |
 |---|---|---|---|
 | `unique` | the same key twice **within one source** (`scope: "source"`, default) or across all (`scope: "all"`), on `fields` | two CRM accounts with the same account number | validation |
-| `duplicates` | the same real-world object across records, by identifiers in order (union-find): `keys: [{ label, fields: ["taxId", { "field": "country", "resolve": {...} }], validIf: "<format check id>" }]`, `exclude: [<check ids>]` (test records), resolved codes compared | same LEI, then same tax number in the same country (FRA = FR) | matching |
+| `duplicates` | the same real-world object across records, by identifiers in order (union-find): `keys: [{ label, fields: ["taxId", { "field": "country", "resolve": {...} }], validIf: "<format check id>" }]` (validIf checks only the key part its format check reads), `exclude: [<check ids>]` (test records), resolved codes compared | same LEI, then same tax number in the same country (FRA = FR) | matching |
 | `fuzzy-duplicates` | likely duplicates with no shared identifier: normalized name (legal forms and accents removed, tokens sorted) + other fields | `ACME S.A.S.` Paris and `Acme SAS` Paris | matching |
 | `duplicate-conflicts` | duplicate groups whose records disagree | blocked in one source, active in another; two different cities | matching (survivorship) |
 
@@ -161,8 +161,17 @@ others are listed in the finding's `notRead` (and in the console), never counted
 
 **Uniqueness on loaded records.** The `unique`, `duplicates`, `fuzzy-duplicates` and
 `duplicate-conflicts` checks read the golden records (view GD) of a REST source, whatever its
-`view`, so that merges done by matching show in the count. `"uniquenessView": "MI"` on the source
-keeps the master-record view (to measure what matching has to merge).
+`view`, so that merges done by matching show in the count. A source filtered on its publisher
+(`"filter": "PublisherID = 'ERP_FR'"`) needs nothing more: a golden record has no publisher, so the
+golden records of the entity are read once, unfiltered, for all such sources (source `golden`).
+Never set `"uniquenessView": "MI"` to work around an error: it keeps the master-record view, and
+the duplicates of a merged group are then still counted after the fix. Use it only to measure
+what matching has to merge before any matching exists.
+
+**One configuration for every audit.** Re-profiling the same records (a check added or corrected)
+keeps `profile.previous.json`, so the report still compares with the audit before the fix. Change
+the configuration between audits only to correct a check; a check added later shows as new, with
+no "was" value.
 
 ## Condition language (`rule`, `cardinality.where`)
 

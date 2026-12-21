@@ -18,6 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { loadConfig, getKey, semToken, httpErrorLine } from './toolkit-config.mjs';
 
 const args = process.argv.slice(2);
@@ -142,8 +143,17 @@ const ALL = (await Promise.all((C.sources || []).map(readSource))).flat();
 // merged group are still two rows, so a merge never showed in the report
 const UNIQ = new Set(['unique', 'duplicates', 'fuzzy-duplicates', 'duplicate-conflicts']);
 const GDALT = new Map();
-for (const s of (C.sources || []).filter((x) => x.format === 'rest' && (x.view || 'MI') !== 'GD' && x.uniquenessView !== 'MI'))
-  GDALT.set(s.publisher || s.name, await readSource({ ...s, view: 'GD' }));
+// rehearsal 18 Dec: a source filtered on its publisher (PublisherID = 'ERP_FR') failed with HTTP 400
+// on GD, where a golden record has no publisher. A publisher filter is dropped on GD, and the golden
+// records of one entity are read once for all the sources that feed it (source "golden").
+const GDREAD = new Set();
+for (const s of (C.sources || []).filter((x) => x.format === 'rest' && (x.view || 'MI') !== 'GD' && x.uniquenessView !== 'MI')) {
+  const byPublisher = /PublisherID/i.test(s.filter || '');
+  const k = `${s.dataLocation || DP_DL}|${s.restEntity || s.entity || MAIN}|${byPublisher ? '' : s.filter || ''}`;
+  if (GDREAD.has(k)) { GDALT.set(s.publisher || s.name, []); continue; }
+  GDREAD.add(k);
+  GDALT.set(s.publisher || s.name, await readSource({ ...s, view: 'GD', ...(byPublisher ? { filter: '', publisher: 'golden' } : {}) }));
+}
 if (!ALL.length) fail('no record read: check "sources" in the profile configuration');
 const ENT = {};
 for (const r of ALL) (ENT[r._entity] ??= []).push(r);
@@ -463,7 +473,10 @@ for (const chk of C.checks || []) {
     const gr = group(real, chk.keys, (r, k) => {
       const valid = k.validIf ? C.checks.find((x) => x.id === k.validIf) : null;
       const f0 = (p) => (typeof p === 'string' ? p : p.field);
-      if (valid && !k.fields.every((p) => !blank(r[f0(p)]) && formatOk(valid, r[f0(p)]))) return null;
+      // validIf checks the key part its format check reads (VatNumber), not every part (Country): run
+      // of 18 Dec, a VAT + country key found 0 duplicates because the country failed the VAT pattern
+      const checked = k.fields.map(f0).filter((f) => !valid?.field || f === valid.field);
+      if (valid && !checked.every((f) => !blank(r[f]) && formatOk(valid, r[f]))) return null;
       const parts = k.fields.map((p) => part(r, p)); return parts.some((x) => x == null) ? null : parts.join('|');
     });
     const showKey = chk.keys[0].fields.map((p) => (typeof p === 'string' ? p : p.field));
@@ -543,8 +556,16 @@ const profile = {
   dataLocation: DP_DL || null, generatedAt: new Date().toISOString(), records: main.length, bySource: count(main),
   entities: Object.fromEntries(Object.entries(ENT).map(([e, r]) => [e, r.length])), findings: F };
 fs.mkdirSync(OUT, { recursive: true });
-// the previous profile is kept, so that the report shows each finding before and after a fix
-if (fs.existsSync(path.join(OUT, 'profile.json'))) fs.copyFileSync(path.join(OUT, 'profile.json'), path.join(OUT, 'profile.previous.json'));
+// the previous profile is kept, so that the report shows each finding before and after a fix. A
+// second run on the same records (the configuration changed, not the data) keeps the previous profile
+// it compares with: run of 18 Dec, re-profiling after adding a check replaced the first audit.
+profile.recordsFingerprint = createHash('sha256').update(JSON.stringify(ALL.map((r) => JSON.stringify(r)).sort())).digest('hex').slice(0, 16);
+const PREV = path.join(OUT, 'profile.json');
+if (fs.existsSync(PREV)) {
+  let same = false; try { same = JSON.parse(fs.readFileSync(PREV, 'utf8')).recordsFingerprint === profile.recordsFingerprint; } catch {}
+  if (same && fs.existsSync(path.join(OUT, 'profile.previous.json'))) console.log('same records as the last profile: profile.previous.json kept (the report still compares with the audit before)');
+  else fs.copyFileSync(PREV, path.join(OUT, 'profile.previous.json'));
+}
 fs.writeFileSync(path.join(OUT, 'profile.json'), JSON.stringify(profile, null, 2));
 console.log(`profile.json: ${Object.entries(profile.entities).map(([e, n]) => `${e} ${n}`).join(', ')} ${JSON.stringify(profile.bySource)} -> ${OUT}`);
 for (const f of F) console.log(`  ${f.family.padEnd(13)} ${f.id.padEnd(30)} ${String(f.count).padStart(5)}${f.groups ? `  (${f.groups} groups${f.estimatedReal != null ? `, about ${f.estimatedReal} real ${profile.entityLabelPlural}` : ''})` : ''}`);

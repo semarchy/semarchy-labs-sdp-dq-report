@@ -20,8 +20,9 @@ measured before any lookup exists. Once the owner has kept tickets:
    (`<A>CodeSetMissing`, `<A>ValueMissing`, `<A>MappingMissing`), never by a new validation named
    after the ticket; the proof counts the records these validations reject. Never add a rule the report did not show or the
    owner did not keep.
-2. Build, report the new implementations (governance-check §7), deploy and load again, with the
-   owner's consent at each write.
+2. Build, deploy and load again, with the owner's consent at each write; report the new
+   implementations (governance-check §7) once that build is committed, so that the report names a
+   commit, not a `-dirty` build.
 3. **Prove each kept ticket on the new batch, not on the source files.** The source exports did not
    change, so profiling them again gives the same counts: that is expected, not a failed fix. The
    proof is the new load: for each validation, the records it rejected in the new batch (the

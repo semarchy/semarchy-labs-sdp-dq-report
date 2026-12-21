@@ -38,8 +38,12 @@ if (args.includes('--write-rules')) {
   if (!HOST || !GOV.dl) { console.error('--write-rules needs tenant.url and governanceRules.dataLocation in sdp-toolkit.config.json'); process.exit(2); }
   let recs; try { recs = await fetchRules(); } catch (e) { console.error(e.message); process.exit(2); }
   fs.mkdirSync(DIR, { recursive: true });
-  fs.writeFileSync(path.join(DIR, 'rules.json'), JSON.stringify({ source: `${GOV.dl}/${GOV.entity} GD ${GOV.filter}`, readAt: new Date().toISOString(), records: recs }, null, 2));
-  console.log(`rules.json: ${recs.length} rule(s) in force (${GOV.filter}) -> ${DIR}`);
+  // compact: the fields a reading needs (cost review 18 Dec: the full records, with rationale,
+  // guidance and examples, were read by every auditor)
+  const KEEP = ['Code', 'Title', 'Statement', 'RequirementLevel', 'Category'];
+  const compact = recs.map((r) => Object.fromEntries(KEEP.filter((k) => r[k] != null).map((k) => [k, r[k]])));
+  fs.writeFileSync(path.join(DIR, 'rules.json'), JSON.stringify({ source: `${GOV.dl}/${GOV.entity} GD ${GOV.filter}`, readAt: new Date().toISOString(), records: compact }, null, 1));
+  console.log(`rules.json: ${recs.length} rule(s) in force (${GOV.filter}), fields ${KEEP.join(', ')} -> ${DIR}`);
   process.exit(0);
 }
 const read = (f) => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
@@ -87,11 +91,18 @@ if (!Array.isArray(A.summary) || A.summary.length < 3 || A.summary.length > 5) E
 if (!Array.isArray(A.topRisks) || A.topRisks.length !== 3) E.push('topRisks: exactly 3');
 else A.topRisks.forEach((t, i) => { if (!PF.has(t.finding) && !(A.extraFindings || []).some((x) => x.id === t.finding)) E.push(`topRisks[${i}]: unknown finding ${t.finding}`); str(t.text, `topRisks[${i}].text`, 20); });
 const AF = A.findings || {};
+// a check that found nothing needs no auditor (cost review 18 Dec): with no reading written, it is
+// filled here, "fixed" when the previous profile counted records
+for (const f of P.findings) if (f.count === 0 && !AF[f.id]) {
+  const p = PREV?.findings?.find((x) => x.id === f.id)?.count;
+  AF[f.id] = { rules: null, impact: p ? `No record affected any more: ${p} in the previous profile.` : 'No record affected in the profiled data.',
+    fix: p ? 'Fixed; keep the check.' : 'Nothing to fix.', ticket: 'none', auto: true };
+}
 for (const id of MANDATORY) {
   const p = PF.get(id), a = AF[id];
   if (!p) { E.push(`profile.json has no ${id}: run profile.mjs again`); continue; }
   if (!a) { E.push(`findings.${id}: missing`); continue; }
-  rules(a.rules, `findings.${id}.rules`); str(a.impact, `findings.${id}.impact`, 30); str(a.fix, `findings.${id}.fix`, 15);
+  if (!a.auto) rules(a.rules, `findings.${id}.rules`); str(a.impact, `findings.${id}.impact`, 30); str(a.fix, `findings.${id}.fix`, 15);
   if (![...TICKETS, 'none'].includes(a.ticket)) E.push(`findings.${id}.ticket: one of ${TICKETS.join(', ')} or none`);
   if ('count' in a && a.count !== p.count) E.push(`findings.${id}.count: ${a.count} differs from the profile (${p.count}); do not restate counts, they come from profile.json`);
 }
@@ -169,7 +180,7 @@ const card = (f, i) => `<article class="f t-${esc(f.ticket)}" id="${esc(f.id)}">
 <div class="fl">${f.count != null ? donut(f.count) + `<b class="big">${n(f.count)}</b><span class="mute">${f.unit || 'records'}${was(f)}</span>` : '<b class="big gapb">GAP</b><span class="mute">governance</span>'}</div>
 <div class="fr"><header><span class="no">${String(i + 1).padStart(2, '0')}</span><h3>${esc(f.title)}</h3>${f.family ? `<span class="fam">${esc(f.family)}${f.entity && f.entity !== P.entity ? ` · ${esc(f.entity)}` : ''}</span>` : ''}<span class="tk ${esc(f.ticket)}">${TK[f.ticket]}</span></header>
 <p class="def">${esc(f.definition || f.evidence)}</p>${f.bySource ? stack(f.bySource, f.count || 1, 10) + `<p class="leg">${SRC.filter((s) => f.bySource[s]).map((s) => `<span><span class="dot" style="background:${col(s)}"></span>${esc(s)} ${f.bySource[s]}</span>`).join('')}</p>` : ''}${facts(f)}
-${exTable(f.examples)}<div class="rules">${rchips(f.rules)}</div>
+${exTable(f.examples)}<div class="rules">${f.rules === null ? '<span class="rc">nothing found: no rule reading needed</span>' : rchips(f.rules)}</div>
 <div class="if"><div class="imp"><span class="lbl">Business impact</span>${esc(f.impact)}</div><div class="fix"><span class="lbl">Recommended fix</span>${esc(f.fix)}</div></div></div></article>`;
 const CSS = `*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,sans-serif;color:#111;background:#f4f5f7}main{max-width:1180px;margin:0 auto;padding:0 24px 60px}
 .hero{background:#111;color:#fff;padding:34px 24px 26px}.hero .in{max-width:1180px;margin:0 auto}.hero h1{font-size:38px;line-height:1.05;margin:0 0 6px;letter-spacing:-.02em}.hero h1 span{color:#ff3b5c}.hero p{margin:0;color:#bbb;font-size:14px}

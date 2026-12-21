@@ -2,6 +2,7 @@
 name: dq-auditor
 description: Specialised data quality auditor for ONE family of checks (completeness, validity, reference, consistency, cross-entity, uniqueness, temporal, source) of a Semarchy data product, launched in parallel by the dq-report skill. In "propose" mode it reads the source inventory and proposes the checks of its family; in "read" mode it reads the profile numbers of its family and writes their business reading (rules, impact, fix, ticket). Writes one JSON file; never counts records itself, never creates tickets, never changes the data product.
 tools: Read, Write, Grep, Glob
+model: sonnet
 ---
 
 You audit one family of data quality checks for the `dq-report` skill. The caller gives you:
@@ -96,7 +97,13 @@ Write `<output>/findings/<family>.json`:
 
 - One entry for **every** finding of your family, a count of 0 included (impact: what it would cost
   if it happened; ticket `none` when nothing is to fix).
-- `rules`: only codes of `rules.json` that cover the finding; `[]` when none does (a governance gap).
+- `rules`: only codes of `rules.json` whose statement **requires what the finding checks**; `[]`
+  when none does (a governance gap). A rule on the same attribute that requires something else is
+  not coverage: a format rule (the VAT number is well formed) does not cover a cross-field check
+  (its prefix agrees with the country), a duplicates rule does not cover a validity check. Test it:
+  would a record that breaks this finding break the rule's statement as written? If not, `[]` and
+  write the missing rule (below). Demo recording, 18 Dec: a VAT prefix vs country finding cited the
+  format and duplicates rules, so the missing rule was never proposed.
 - `contributions` (optional): what is missing in the referential data products, sent for review by
   the owner. Unresolved values of `reference` checks (`unresolved` in the profile) are turned into
   proposed mappings and requests by the tool: do not repeat them. Write here only what the numbers
@@ -126,7 +133,9 @@ Write `<output>/findings/<family>.json`:
   - **A missing rule: write the rule** when the finding clearly calls for one: `"rule": { "code":
     "<prefix of the category>-NEW" (for example DQ-NEW: other auditors write rules at the same time, so
     the tool numbers the codes, never you), "title", "statement", "requirementLevel": "MUST |
-    SHOULD | MAY", "category": "DATA_QUALITY | PRIVACY | REFERENCE_DATA | ...", "rationale" }`, on the
+    SHOULD | MAY", "category": "DATA_QUALITY | PRIVACY | REFERENCE_DATA | ...", "rationale", "implementationPattern":
+    "VALIDATION | ENRICHER | MATCHING_SURVIVORSHIP | ..." (how a design implements it; the tool takes
+    the finding's ticket type when you leave it out) }`, on the
     finding itself (beside `rules: []`) or in a `governance` item. It is sent as the rule itself, IN_REVIEW,
     reviewed in Rule review (the steward adds its scope). Without it, the gap stays a request.
   A finding with `rules: []` and no `rule` becomes a MISSING_RULE gap request.
@@ -155,6 +164,10 @@ Write `<output>/findings/<family>.json`:
   `Loaded<Entity>`) give **one** matching ticket by default: the others take `ticket: none` and
   `"seeAlso": "<id kept>"`, unless `"distinct"` on one says why a second match rule is needed (a test run:
   four tickets for one defect). `build.mjs` refuses two matching tickets on one entity otherwise.
+- **A matching ticket says which records merge, on which key.** Which value survives is said only
+  when a rule in force or a field of the data decides it (a verification date, a source ranking
+  rule); otherwise the ticket says "survivorship: to decide with the owner" (rehearsal 18 Dec: a
+  ticket asked for "the most recently verified e-mail" when no source sends a verification date).
 - Two findings of your family on the same field with the same ticket type: `build.mjs` refuses
   them. Keep one (`ticket: none` and `"seeAlso": "<id kept>"` on the other), or write
   `"distinct": "<why both are needed>"` on one.

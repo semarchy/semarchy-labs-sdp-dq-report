@@ -4,17 +4,23 @@ Recipe of the dq-report skill ([SKILL.md](../../SKILL.md)). Read it once the pro
 
 ## 3. Read the findings, with parallel auditors
 
-Save the rules of § 2 as `rules.json` in the output folder (`[{"Code", "Title", "Statement"}]`): the
-auditors and the build read that file, so every reading uses the same rules.
+`rules.json` is the file `build.mjs --write-rules` wrote in § 2 (`{ source, readAt, records: [{ Code,
+Title, Statement, RequirementLevel, Category }] }`): the auditors and the build read that file, so
+every reading uses the same rules. Never read it whole into the conversation: give its path.
 
-When the profile holds three families or more, launch in **one message** one `dq-auditor` agent per
-family present in `profile.json`, mode `read`, with the output folder and the data product folder
-(`src/<DataProduct>`, so that it reads the validations the model already has). Each
-writes `findings/<family>.json`: rules, impact, fix and ticket for every finding of its family, and a
-risk ranking. Otherwise (or without subagents) write those entries yourself in `findings.json` › `findings`,
+**Only the findings that counted records need a reading.** A check with count 0 is filled by the
+build ("nothing found", or "fixed" when the previous profile counted records): no auditor for a
+family whose findings are all 0. Write a reading for a 0 finding only to propose a preventive
+ticket the owner asked for.
+
+Launch in **one message** one `dq-auditor` agent per family with findings, mode `read`, with its
+finding ids, the output folder, the paths of `profile.json` and `rules.json`, and the data product
+folder (`src/<DataProduct>`, so that it reads the validations the model already has). Each writes
+`findings/<family>.json`: rules, impact, fix and ticket for every finding of its family, and a risk
+ranking. Without subagents (or in the runner's mode `audit`), write the same fragments yourself,
 family by family, following `<plugin>/agents/dq-auditor.md`.
 
-Then write `findings.json` yourself, with the file tool (not a heredoc), from the fragments and their
+**Assemble.** Then write `findings.json` yourself, with the file tool (not a heredoc), from the fragments and their
 risk rankings. Do not restate counts or examples: they come from the profile. Shape:
 
 ```json
