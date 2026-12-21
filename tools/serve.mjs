@@ -115,18 +115,35 @@ async function ensureLabels(t) {
 }
 
 const CSS = `
-.dqr-panel{font:15px/1.45 system-ui,sans-serif;border:2px solid #111;padding:14px 16px;margin:16px 0;background:#fff;color:#111}
-.dqr-panel h2{font-size:18px;margin:0 0 10px}
-.dqr-card{display:grid;grid-template-columns:1fr auto;gap:6px 16px;align-items:center;border-top:1px solid #ddd;padding:10px 0;font:15px/1.45 system-ui,sans-serif}
-.dqr-card .t{font-weight:700}.dqr-card .s{color:#555;font-size:14px}
-.dqr-tag{display:inline-block;font-size:12px;border:1px solid #999;padding:0 6px;margin:2px 4px 0 0}
-.dqr-tag.type{background:#111;color:#fff;border-color:#111}
-.dqr-btn{font:600 14px system-ui,sans-serif;padding:8px 14px;border:0;background:#e4002b;color:#fff;cursor:pointer;white-space:nowrap}
-.dqr-btn[disabled]{background:#888;cursor:default}
-.dqr-done{font:600 14px system-ui,sans-serif;color:#1b7f3a;white-space:nowrap}
-.dqr-done a{color:#1b7f3a}
-.dqr-body{grid-column:1/-1}.dqr-body summary{cursor:pointer;color:#555;font-size:13px}
-.dqr-body pre{white-space:pre-wrap;font:13px/1.4 ui-monospace,monospace;background:#f5f5f5;padding:10px;max-height:360px;overflow:auto}`;
+.dqr-panel{--f:var(--font-sans,Inter,system-ui,sans-serif);font:500 14px/20px var(--f);border:1px solid var(--border,#d9d9e0);border-radius:var(--radius-card,8px);padding:16px 24px;margin:16px 0;background:var(--card,#fff);color:var(--foreground,#1c2024)}
+.dqr-panel h2{font:600 18px/24px var(--f);color:var(--heading,#003369);margin:0 0 8px}
+.dqr-card{display:grid;grid-template-columns:1fr auto;gap:6px 16px;align-items:center;border-top:1px solid var(--border,#d9d9e0);padding:12px 0;font:500 14px/20px var(--font-sans,Inter,system-ui,sans-serif)}
+.dqr-panel>.dqr-card:first-child,.dqr-panel>h2+.dqr-card{border-top:0}
+.dqr-card .t{font-weight:600;color:var(--foreground,#1c2024)}.dqr-card .s{color:var(--muted-foreground,#60646c);font-size:14px}
+.dqr-tag{display:inline-block;font:500 12px/16px var(--font-mono,"Geist Mono",ui-monospace,monospace);padding:2px 8px;margin:4px 4px 0 0;border-radius:var(--radius-frame,6px);background:var(--tag-neutral,#f0f0f3);color:var(--tag-neutral-foreground,#60646c);box-shadow:inset 0 0 0 1px var(--tag-neutral-border,#d9d9e0)}
+.dqr-tag.type{font-family:var(--font-sans,Inter,system-ui,sans-serif);font-weight:600;background:var(--primary-subtle,#007aff17);color:var(--primary-subtle-foreground,#003369);box-shadow:inset 0 0 0 1px var(--primary-subtle-border,#92c5ff)}
+.dqr-tag.type.validation{background:var(--tag-blue,#e6f4fe);color:var(--tag-blue-foreground,#006ec7);box-shadow:inset 0 0 0 1px var(--tag-blue-border,#acd8fc)}
+.dqr-tag.type.enrichment{background:var(--tag-amber,#fff7c2);color:var(--tag-amber-foreground,#a55e00);box-shadow:inset 0 0 0 1px var(--tag-amber-border,#f3d673)}
+.dqr-tag.type.matching{background:var(--tag-purple,#f7edfe);color:var(--tag-purple-foreground,#8145b5);box-shadow:inset 0 0 0 1px var(--tag-purple-border,#e0c4f4)}
+.dqr-tag.type.other{background:var(--tag-neutral,#f0f0f3);color:var(--tag-neutral-foreground,#60646c);box-shadow:inset 0 0 0 1px var(--tag-neutral-border,#d9d9e0)}
+.dqr-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 12px;border:0;border-radius:9999px;background:var(--primary,#003b72);color:var(--primary-foreground,#fff);font:600 14px/18px var(--font-sans,Inter,system-ui,sans-serif);letter-spacing:0;cursor:pointer;white-space:nowrap}
+.dqr-card>*{min-width:0}.dqr-btn{max-width:100%}
+.dqr-btn.warn,.dqr-btn.danger{white-space:normal;height:auto;min-height:36px;padding:8px 12px;border-radius:18px;text-align:left}
+.dqr-btn:hover,.dqr-btn:active{background:var(--primary-hover,#184e86)}
+.dqr-btn:focus-visible{outline:2px solid var(--ring,#296eba);outline-offset:2px}
+.dqr-btn.warn{background:#ffc53d;color:#000;box-shadow:inset 0 0 0 1px #1c202426}
+.dqr-btn.warn:hover,.dqr-btn.warn:active{background:#ffba18}
+.dqr-btn.danger{background:#e5484d;color:#fff;box-shadow:inset 0 0 0 1px #1c202426}
+.dqr-btn.danger:hover,.dqr-btn.danger:active{background:#dc3e42}
+.dqr-btn[disabled]{background:var(--muted,#f0f0f3);color:var(--muted-foreground,#60646c);opacity:.5;cursor:default}
+.dqr-btn.pending[disabled]{background:var(--primary,#003b72);color:var(--primary-foreground,#fff);cursor:progress}
+.dqr-btn.pending::before{content:"";width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:dqr-spin .8s linear infinite}
+@keyframes dqr-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.dqr-btn.pending::before{animation:none}}
+.dqr-done{display:inline-block;font:600 12px/16px var(--font-sans,Inter,system-ui,sans-serif);color:var(--success-subtle-foreground,#177c52);background:var(--success-subtle,#e6f6eb);padding:4px 10px;border-radius:var(--radius-frame,6px);white-space:nowrap}
+.dqr-done a{color:inherit}
+.dqr-body{grid-column:1/-1}.dqr-body summary{cursor:pointer;color:var(--muted-foreground,#60646c);font-size:12px;line-height:16px}
+.dqr-body pre{white-space:pre-wrap;font:500 12px/16px var(--font-mono,"Geist Mono",ui-monospace,monospace);background:var(--muted,#f0f0f3);border-radius:var(--radius-frame,6px);padding:12px;max-height:360px;overflow:auto}`;
 
 const shortRef = (url) => url.replace(/^.*\/issues\//, '#').replace(/^.*\/browse\//, '');
 // what the referential data products already hold, read once at start: an item already there (any
@@ -154,7 +171,7 @@ function contribCard(name) {
 const cut = (t, n) => (String(t).length > n ? String(t).slice(0, n - 1) + '…' : String(t));
 
 function card(t) {
-  const tags = `<span class="dqr-tag type">${esc(t.type)}</span>${t.rules.map((r) => `<span class="dqr-tag">${esc(r)}</span>`).join('')}`;
+  const tags = `<span class="dqr-tag type ${esc(t.type)}">${esc(t.type)}</span>${t.rules.map((r) => `<span class="dqr-tag">${esc(r)}</span>`).join('')}`;
   const act = t.created
     ? `<span class="dqr-done">Created: <a href="${esc(t.created.url)}" target="_blank" rel="noopener">${esc(shortRef(t.created.url))}</a></span>`
     : SYSTEM === 'none' ? `<button class="dqr-btn dqr-copy" data-issue="${esc(t.name)}">Copy the ticket</button>`
@@ -172,19 +189,20 @@ document.addEventListener('click', async (e) => {
   }
   if (b.classList.contains('dqr-contrib')) {
     // two clicks instead of confirm(): embedded browsers (VS Code Simple Browser) return false from confirm() without showing it
-    if (!b.dataset.armed) { b.dataset.armed = '1'; b.dataset.label = b.textContent; b.textContent = 'Click again to send ' + b.dataset.n + ' record(s) to ' + b.dataset.target; b.title = 'Writes to the tenant: records waiting for review, never certified data'; setTimeout(() => { if (b.dataset.armed && !b.disabled) { delete b.dataset.armed; b.textContent = b.dataset.label; } }, 8000); return; }
+    // armed confirmation = DS-2 warning intent
+    if (!b.dataset.armed) { b.dataset.armed = '1'; b.dataset.label = b.dataset.label || b.textContent; b.classList.remove('danger'); b.classList.add('warn'); b.textContent = 'Click again to send ' + b.dataset.n + ' record(s) to ' + b.dataset.target; b.title = 'Writes to the tenant: records waiting for review, never certified data'; setTimeout(() => { if (b.dataset.armed && !b.disabled) { delete b.dataset.armed; b.classList.remove('warn'); b.textContent = b.dataset.label; } }, 8000); return; }
     delete b.dataset.armed;
-    b.disabled = true; b.textContent = 'Sending…';
+    b.classList.remove('warn'); b.classList.add('pending'); b.disabled = true; b.textContent = 'Sending…';
     try {
       const r = await fetch('/api/contributions/' + encodeURIComponent(b.dataset.contribution) + '?item=' + encodeURIComponent(b.dataset.item), { method: 'POST' });
       const j = await r.json().catch(() => ({ error: 'HTTP ' + r.status })); if (!r.ok) throw new Error(j.error || r.status);
       const s = document.createElement('span'); s.className = 'dqr-done';
       s.textContent = (j.dryRun ? 'Dry run: ' : 'Sent: ') + (j.toSend ?? 0) + ' new, ' + (j.skipped ?? 0) + ' already there' + (j.note ? ' (' + j.note + ')' : '') + (j.warning ? ' ⚠ ' + j.warning : '');
       b.replaceWith(s);
-    } catch (err) { b.disabled = false; b.textContent = 'Not sent, retry'; b.title = 'The send failed: ' + err.message + ' (see the console of serve.mjs)'; b.style.borderColor = '#b3261e'; }
+    } catch (err) { b.classList.remove('pending'); b.classList.add('danger'); b.disabled = false; b.textContent = 'Not sent, retry'; b.title = 'The send failed: ' + err.message + ' (see the console of serve.mjs)'; }
     return;
   }
-  b.disabled = true; b.textContent = 'Creating…';
+  b.classList.remove('danger'); b.classList.add('pending'); b.disabled = true; b.textContent = 'Creating…';
   try {
     const r = await fetch('/api/issues/' + encodeURIComponent(b.dataset.issue), { method: 'POST' });
     const j = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
@@ -192,7 +210,7 @@ document.addEventListener('click', async (e) => {
     const a = document.createElement('a'); a.href = j.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = j.url.replace(/^.*\\/issues\\//, '#').replace(/^.*\\/browse\\//, '');
     const s = document.createElement('span'); s.className = 'dqr-done'; s.append(j.dryRun ? 'Dry run: ' : 'Created: ', a);
     b.replaceWith(s);
-  } catch (err) { b.disabled = false; b.textContent = 'Not created, retry'; b.title = err.message + ' (see the console of serve.mjs)'; }
+  } catch (err) { b.classList.remove('pending'); b.classList.add('danger'); b.disabled = false; b.textContent = 'Not created, retry'; b.title = err.message + ' (see the console of serve.mjs)'; }
 });
 </script>`;
 
