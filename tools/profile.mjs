@@ -317,7 +317,9 @@ const push = (chk, rows, extra = {}) => {
   const f = { id: chk.id, family: chk.family || FAMILY[chk.type], entity: (REFT.has(chk.type) ? chk.sourceEntity : chk.entity) || MAIN, title: chk.title, definition: chk.definition,
     // the fields it reads: build.mjs uses them to catch two tickets for one fix
     fields: [...new Set([chk.field, ...(chk.fields || [])].filter((x) => typeof x === 'string'))],
-    count: rows.length, bySource: count(rows), ...extra };
+    count: rows.length, bySource: count(rows),
+    // issue #6: the check as declared (its condition, tool-neutral), for the validation spec of the ticket
+    check: Object.fromEntries(Object.entries(chk).filter(([k]) => !['id', 'title', 'definition', 'family', 'technical'].includes(k))), ...extra };
   F.push(f); byId.set(f.id, f); rowsById.set(f.id, rows);
 };
 // union-find groups of rows on a list of keys (each key: a list of parts); returns { groups, merges }
@@ -455,11 +457,19 @@ for (const chk of C.checks || []) {
     const bad = R.filter((r) => !blank(r[chk.field]) && !idx.has((chk.sameSource ? r.source + '|' : '') + norm(r[chk.field])));
     push(chk, bad, { examples: examples(bad, chk.field) });
   } else if (t === 'cardinality') {
+    // issue #4: the children fields it reads (children.field and the where fields), named
+    // <ChildEntity>.<field>; children of a source with no such column are left out of the count and the
+    // source is listed in notRead; with sameSource, the parents of that source are left out too (they
+    // would read as "too few")
+    const CE = chk.children.entity, kidRows = rowsOf(CE);
+    const kread = [...new Set([chk.children.field, ...condFields(chk.where || { all: [] })])];
+    const kNoCol = {};
+    for (const src of new Set(kidRows.map((c) => c.source))) { const mine = kidRows.filter((c) => c.source === src); const absent = kread.filter((x) => mine.every((c) => c[x] === undefined)); if (absent.length) kNoCol[src] = absent.map((x) => `${CE}.${x}`); }
     const kids = new Map();
-    for (const c of rowsOf(chk.children.entity)) if (!blank(c[chk.children.field]) && (!chk.where || test(chk.where, c))) { const k = (chk.sameSource ? c.source + '|' : '') + norm(c[chk.children.field]); kids.set(k, (kids.get(k) || 0) + 1); }
+    for (const c of kidRows) if (!kNoCol[c.source] && !blank(c[chk.children.field]) && (!chk.where || test(chk.where, c))) { const k = (chk.sameSource ? c.source + '|' : '') + norm(c[chk.children.field]); kids.set(k, (kids.get(k) || 0) + 1); }
     const n = (r) => kids.get((chk.sameSource ? r.source + '|' : '') + norm(r[chk.key || ID])) || 0;
-    const bad = R.filter((r) => (chk.min != null && n(r) < chk.min) || (chk.max != null && n(r) > chk.max));
-    push(chk, bad, { tooFew: bad.filter((r) => chk.min != null && n(r) < chk.min).length, tooMany: bad.filter((r) => chk.max != null && n(r) > chk.max).length, examples: examples(bad, (r) => `${n(r)} ${chk.children.entity}`) });
+    const bad = R.filter((r) => !(chk.sameSource && kNoCol[r.source]) && ((chk.min != null && n(r) < chk.min) || (chk.max != null && n(r) > chk.max)));
+    push(chk, bad, { fields: kread.map((x) => `${CE}.${x}`), ...(Object.keys(kNoCol).length ? { notRead: kNoCol } : {}), tooFew: bad.filter((r) => chk.min != null && n(r) < chk.min).length, tooMany: bad.filter((r) => chk.max != null && n(r) > chk.max).length, examples: examples(bad, (r) => `${n(r)} ${chk.children.entity}`) });
   } else if (t === 'hierarchy-cycle') {
     const k = chk.key || ID, by = new Map(R.map((r) => [(chk.sameSource ? r.source + '|' : '') + norm(r[k]), r]));
     const bad = R.filter((r) => { const seen = new Set(); let cur = r; while (cur && !blank(cur[chk.field])) { const id = (chk.sameSource ? cur.source + '|' : '') + norm(cur[k]); if (seen.has(id)) return true; seen.add(id); cur = by.get((chk.sameSource ? cur.source + '|' : '') + norm(cur[chk.field])); if (cur === r) return true; } return false; });
@@ -510,9 +520,12 @@ for (const chk of C.checks || []) {
     F.push(f); byId.set(f.id, f); rowsById.set(f.id, [...hit].flat());
   } else if (t === 'temporal') {
     const days = (v) => (Date.parse(TODAY) - Date.parse(comparable(v))) / 864e5;
-    const bad = R.filter((r) => { const v = comparable(r[chk.field]); if (v == null || typeof v !== 'string' || !/^\d{4}-/.test(v)) return false;
+    // issue #4: the where fields are read too; a source with no such column is left out (notRead below)
+    const read = [...new Set([chk.field, ...condFields(chk.where || { all: [] })])];
+    const noCol = new Set([...new Set(R.map((r) => r.source))].filter((src) => { const mine = R.filter((r) => r.source === src); return read.some((x) => mine.every((r) => r[x] === undefined)); }));
+    const bad = R.filter((r) => { if (noCol.has(r.source)) return false; const v = comparable(r[chk.field]); if (v == null || typeof v !== 'string' || !/^\d{4}-/.test(v)) return false;
       return (chk.notFuture && v > TODAY) || (chk.olderThanDays != null && (!chk.where || test(chk.where, r)) && days(v) > chk.olderThanDays); });
-    push(chk, bad, { examples: examples(bad, chk.field) });
+    push(chk, bad, { fields: read, examples: examples(bad, chk.field) });
   } else if (t === 'outlier') {
     const vals = R.map((r) => comparable(r[chk.field])).filter((v) => typeof v === 'number').sort((a, b) => a - b);
     const q = (p) => vals[Math.min(vals.length - 1, Math.floor(p * (vals.length - 1)))];
@@ -546,8 +559,10 @@ for (const chk of C.checks || []) {
 // a test run: a source with no column for a checked field counts 0 there, and 0 reads as "clean".
 // Say which sources a check could not read (notRead), so the report does not credit them.
 for (const f of F) {
-  const rows = ENT[f.entity] || [], fl = (f.fields || []).filter((x) => !String(x).startsWith('parent.'));
-  const notRead = {};
+  // a qualified field (parent.X of a join, <ChildEntity>.X of a cardinality) is not a column of this
+  // entity: the check itself already left out what it could not read
+  const rows = ENT[f.entity] || [], fl = (f.fields || []).filter((x) => !String(x).includes('.'));
+  const notRead = { ...(f.notRead || {}) };
   // a check limited by "sources" does not read the others: no warning for a source it excludes
   const chk = (C.checks || []).find((c) => c.id === f.id), only = chk?.sources ? [chk.sources].flat() : null;
   for (const src of new Set(rows.map((r) => r.source))) {
@@ -563,7 +578,9 @@ const main = ENT[MAIN] || ALL;
 const profile = {
   dataProduct: DP, entity: MAIN, entityLabel: C.entityLabel || 'record', entityLabelPlural: C.entityLabelPlural || `${C.entityLabel || 'record'}s`,
   dataLocation: DP_DL || null, generatedAt: new Date().toISOString(), records: main.length, bySource: count(main),
-  entities: Object.fromEntries(Object.entries(ENT).map(([e, r]) => [e, r.length])), findings: F };
+  entities: Object.fromEntries(Object.entries(ENT).map(([e, r]) => [e, r.length])),
+  // issue #6: source field -> attribute of the data product model (Entity.Attribute), when known
+  ...(C.attributes ? { attributes: C.attributes } : {}), findings: F };
 fs.mkdirSync(OUT, { recursive: true });
 // the previous profile is kept, so that the report shows each finding before and after a fix. A
 // second run on the same records (the configuration changed, not the data) keeps the previous profile

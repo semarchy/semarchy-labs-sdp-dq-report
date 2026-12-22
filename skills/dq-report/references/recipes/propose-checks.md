@@ -35,6 +35,10 @@ Recipe of the dq-report skill ([SKILL.md](../../SKILL.md)). Read it when the dat
    test record are two; ask the auditors only for counts and ids, never record values), show one table — family, check, why, ticket — plus the `notPossible` gaps,
    and let the user keep, drop or add (AskUserQuestion, multiSelect, per family when long). Write the
    kept checks into `profile-config.json` (drop the `why` field) and get a yes before the first run.
+   When the data product model exists under `src/`, also write `"attributes"`: each source field a
+   kept check reads, mapped to the attribute of the model it lands in (`"iban": "Supplier.Iban"`, the
+   attribute a validation would check). Leave out a field you cannot map with certainty: the ticket
+   then says it is not mapped and the implementer finds it.
 5. **Reference data replaces offline code checks.** When ReferenceData is configured
    (`referenceData.dataLocation` set), a `format` or `allowed-values` check on a field that a
    ReferenceData code set governs (country, currency, language, unit of measure...) finds the bad

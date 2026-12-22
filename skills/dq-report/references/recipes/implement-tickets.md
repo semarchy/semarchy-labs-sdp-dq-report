@@ -10,8 +10,14 @@ data lookup (governance-check, "Design rules now, rules on the values after the 
 reference checks of the audit read ReferenceData directly, so the gap of each coded field is
 measured before any lookup exists. Once the owner has kept tickets:
 1. **Validation tickets** become validations of the data product (sdp-design, sdp-validations): one
-   per ticket, the rule of the finding cited (`Rules: DQ-004.`), the scope the ticket says
-   (rejected at load, or flagged on the golden record). Enrichment tickets go to sdp-enrichers,
+   per ticket, the scope the ticket says (rejected at load, or flagged on the golden record). Start
+   from the ticket's **Validation spec**, not from its prose: `entity` and `attributes` say where
+   (an attribute marked "not mapped" is found in the model), `condition` is the check as profiled, in
+   the condition language of the [check catalog](../check-catalog.md) (sdp-semql writes the SemQL
+   from it; never copy a regular expression without checking it against the attribute's normalised
+   value), `records` and `bySource` are the counts the proof compares with. The validation's
+   description ends with the spec's `description` line (`Rules: DQ-004, DQ-003. Check:
+   iban-invalid.`), so that the proof (step 3) and governance-check §7 find it. Enrichment tickets go to sdp-enrichers,
    matching tickets to sdp-matching. A **reference** finding (codes not conform to a ReferenceData
    code set) is implemented with the lookup of the reference-data skill (§ 3, `lookup-bundle.mjs`),
    once the owner has sent its contributions (mappings, codes): the lookup then resolves what was

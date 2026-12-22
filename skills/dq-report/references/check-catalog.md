@@ -7,6 +7,10 @@ are grouped in **families**: one specialised auditor (subagent) per family propo
 Propose a check only when the data has the fields it needs (read the first lines of each source) and
 when it answers a business risk of the data product. Prefer few checks that matter over a long list.
 
+**Model attributes (optional, top level of the configuration).** `"attributes": { "<field>":
+"<Entity>.<Attribute>" }` maps the source fields to the attributes of the data product model. The
+validation spec of each validation ticket names them, so that the implementer does not guess.
+
 **Parameters every check takes**
 - `"sources": ["ERP_FR"]`: the check runs on these sources only (a rule that holds for one system).
 - `"technical": true` on the finding (read mode): a check about the audit itself, never a gap or a ticket.
@@ -157,7 +161,10 @@ DQ-108 were the same payment-terms rule). Same field AND same records AND same r
 check and a test-record check on the name are two fixes and stay two checks.
 
 **Sources without the column.** A check counts only the sources that have the fields it reads; the
-others are listed in the finding's `notRead` (and in the console), never counted as clean.
+others are listed in the finding's `notRead` (and in the console), never counted as clean. The
+fields of a `where` count as read (`rule`, `cardinality`, `temporal`). A `cardinality` lists the
+children fields as `<ChildEntity>.<field>`; children of a source without the column are not counted,
+and with `sameSource` the parents of that source are left out too.
 
 **Uniqueness on loaded records.** The `unique`, `duplicates`, `fuzzy-duplicates` and
 `duplicate-conflicts` checks read the golden records (view GD) of a REST source, whatever its

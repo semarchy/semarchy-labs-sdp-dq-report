@@ -256,6 +256,21 @@ ${CN.length ? `<section class="tab" id="tab-contributions" hidden>${contribSecti
 </main><script>(()=>{const show=(t)=>{document.querySelectorAll('.tab').forEach((s)=>{s.hidden=s.id!=='tab-'+t});document.querySelectorAll('.tabs button').forEach((b)=>b.setAttribute('aria-selected',String(b.dataset.tab===t)))};document.querySelectorAll('.tabs button').forEach((b)=>b.onclick=()=>{show(b.dataset.tab);history.replaceState(null,'','#'+b.dataset.tab)});const go=()=>{const h=decodeURIComponent(location.hash.slice(1));if(!h)return;if(document.getElementById('tab-'+h)){show(h);return document.querySelector('.tabs').scrollIntoView({block:'start'})}const el=document.getElementById(h);const tab=el&&el.closest('.tab');if(tab){show(tab.id.slice(4));el.scrollIntoView()}};addEventListener('hashchange',go);go()})();</script>
 </body></html>`;
 
+// issue #6: what the validation must do, structured and tool-neutral, so that the agent that implements
+// the ticket (sdp-validations) starts from the check itself, not from the prose. No SemQL here: the
+// sdp-semql skill writes it. Attributes come from "attributes" of the profile configuration; a field
+// without one says so and the implementer finds the attribute in the model.
+function validationSpec(id, f, codes) {
+  if (!f || f.extra) return [];
+  const flds = [...new Set([...(f.fields || []), ...(typeof f.check?.field === 'string' ? [f.check.field] : [])])].filter((x) => !String(x).includes('.'));
+  const attr = (x) => P.attributes?.[x] || `${x} (source field; attribute not mapped: find it in the model)`;
+  const spec = { check: id, entity: f.entity, attributes: Object.fromEntries(flds.map((x) => [x, attr(x)])), meaning: f.definition,
+    ...(f.check ? { condition: f.check } : {}), records: f.count, bySource: f.bySource, rules: codes,
+    description: `${codes.length ? `Rules: ${codes.join(', ')}. ` : ''}Check: ${id}.` };
+  if (!flds.length) delete spec.attributes;
+  return ['### Validation spec', 'For the implementer (sdp-validations, SemQL by sdp-semql): one validation, its description ending with the `description` line below.', '```json', JSON.stringify(spec, null, 2), '```', ''];
+}
+
 const issue = (id) => {
   const t = TYPE.get(id), k = A.tickets[id], fs_ = all.filter((f) => f.id === id);
   const codes = [...new Set(fs_.flatMap((f) => f.rules || []))];
@@ -265,6 +280,7 @@ const issue = (id) => {
     `### Business impact`, ...fs_.map((f) => `- ${f.impact}`), ``,
     `### Expected behaviour`, ...k.expectedBehaviour.map((x) => `- ${x}`), ``,
     `### How the owner checks it in the application${P.dataLocation ? ` (${P.dataLocation})` : ''}`, ...k.ownerCheck.map((x) => `- ${x}`), ``,
+    ...(t === 'validation' ? validationSpec(id, fs_[0], codes) : []),
     `### Audit report`, `${DPN} data quality report, profiled ${P.generatedAt.slice(0, 10)} (${P.records} records).`].join('\n');
   return `---\ntitle: "${k.title.replace(/"/g, "'")}"\ntype: ${t}\nfinding: ${id}\nlabels: [governance-rule, ${t}]\nrules: [${codes.join(', ')}]\nsummary: ${k.summary.replace(/\n/g, ' ')}\n---\n${body}\n`;
 };

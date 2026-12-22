@@ -3,6 +3,22 @@
 All notable changes to this plugin. Versions follow the plugin version in
 `.claude-plugin/plugin.json`.
 
+## [0.5.4] - 2026-12-22
+
+- Validation tickets carry a **Validation spec** (issue #6): the check id, entity, model attributes,
+  business meaning, the condition as profiled (tool-neutral, no SemQL), the counts, the rules, and
+  the description line the validation must end with (`Rules: ... Check: <id>.`). The
+  implement-tickets recipe starts from it; SEML and SemQL stay with sdp-data-product.
+- Profile configuration: optional `"attributes"` (source field -> `Entity.Attribute`), proposed when
+  the model exists; `profile.json` keeps each check as declared (`check`) and the attributes.
+
+## [0.5.3] - 2026-12-22
+
+- Profile: `cardinality` and `temporal` checks declare the fields their `where` reads (and, for
+  `cardinality`, the children fields, as `<ChildEntity>.<field>`). A source without such a column
+  is left out of the count and listed in the finding's `notRead`, instead of being counted as if
+  the condition held; with `sameSource`, the parents of that source are left out too.
+
 ## [0.5.2] - 2026-12-22
 
 - README, Prerequisites: tested with Claude Code in full agent sessions; other agents have not
