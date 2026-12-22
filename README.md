@@ -6,7 +6,7 @@
 > Semarchy Support. Use it in sandbox environments only, and review everything it generates or
 > sends before any deployment.
 
-A Claude Code plugin (`sdp-dq-report`, version 0.5.1) that produces the **data quality report
+A Claude Code plugin (`sdp-dq-report`, version 0.5.2) that produces the **data quality report
 of a Semarchy Data Platform data product** for its owner: the same checks and the same numbers
 every time, a business reading of each finding, and one button per recommended ticket that pushes
 it to your ticketing system (GitHub, Jira, or copy).
@@ -36,7 +36,8 @@ it to your ticketing system (GitHub, Jira, or copy).
 
 ## Prerequisites
 
-- [Claude Code](https://docs.claude.com/en/docs/claude-code).
+- [Claude Code](https://docs.claude.com/en/docs/claude-code). Tested with Claude Code, in full agent
+  sessions. Other agents have not been tested.
 - Node.js 20 or later.
 - The Semarchy Platform CLI, `sem`, signed in (`sem auth login`), when the report reads a tenant
   (loaded data, reference data, governance rules):

@@ -3,6 +3,11 @@
 All notable changes to this plugin. Versions follow the plugin version in
 `.claude-plugin/plugin.json`.
 
+## [0.5.2] - 2026-12-22
+
+- README, Prerequisites: tested with Claude Code in full agent sessions; other agents have not
+  been tested.
+
 ## [0.5.1] - 2026-12-22
 
 Rehearsal of the Semarchy Labs session of 6 January 2027.
