@@ -52,7 +52,7 @@ it to your ticketing system (GitHub, Jira, or copy).
 ## Install
 
 ```bash
-claude plugin marketplace add semarchy/semarchy-labs-sdp-dq-report
+claude plugin marketplace add https://github.com/semarchy/semarchy-labs-sdp-dq-report.git
 claude plugin install sdp-dq-report@semarchy-labs-sdp-dq-report
 claude plugin list
 ```
