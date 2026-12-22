@@ -20,6 +20,10 @@ section of the report, one card and one button per contribution:
   (option b) is kept for what is not a record yet: no sure code, a retired code, an unclear rule.
   Proposed codes and rules stay invisible to consumers (named queries and copies read ACTIVE or
   APPROVED only). A proposed code or rule is never sent over an existing one (409-like note).
+  A proposed rule is skipped only when GovernanceRules already holds the **same rule** (same title
+  or statement, any status, any code). A different rule whose code is taken (another report sent
+  DQ-105 first, still IN_REVIEW) is sent under the next free code of the referential, all statuses
+  counted, and the push says so (`renumbered`): both rules land in review.
 
 - A source value already mapped (ACTIVE) is resolved, not a finding; one already proposed or
   refused (PROPOSED, RETIRED) is never proposed again.

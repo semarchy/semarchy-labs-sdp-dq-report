@@ -163,7 +163,10 @@ others are listed in the finding's `notRead` (and in the console), never counted
 `duplicate-conflicts` checks read the golden records (view GD) of a REST source, whatever its
 `view`, so that merges done by matching show in the count. A source filtered on its publisher
 (`"filter": "PublisherID = 'ERP_FR'"`) needs nothing more: a golden record has no publisher, so the
-golden records of the entity are read once, unfiltered, for all such sources (source `golden`).
+golden records of the entity are read once, unfiltered, for all such sources (source `golden`),
+with the `fields` of the first of them. When each source keeps its key in its own attribute
+(`SrcSupplierId`, `SrcVendorCode`), map the field to a list, first non-empty wins:
+`"id": ["SrcSupplierId", "SrcVendorCode"]`, so that every golden record shows a source key.
 Never set `"uniquenessView": "MI"` to work around an error: it keeps the master-record view, and
 the duplicates of a merged group are then still counted after the fix. Use it only to measure
 what matching has to merge before any matching exists.

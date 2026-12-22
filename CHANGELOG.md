@@ -3,6 +3,20 @@
 All notable changes to this plugin. Versions follow the plugin version in
 `.claude-plugin/plugin.json`.
 
+## [0.5.1] - 2026-12-22
+
+Rehearsal of the Semarchy Labs session of 6 January 2027.
+
+- `contribute.mjs`: two different rules proposed by two reports both got DQ-105 (numbered against
+  the rules in force only) and the second was skipped as "already there". A proposed rule is now
+  skipped only when GovernanceRules holds the same rule (same title or statement, any status, any
+  code); a different rule whose code is taken is sent under the next free code of the referential,
+  every status counted (IN_REVIEW, rejected, retired), and the push says so (`renumbered`, note).
+  Both rules land in review.
+- `profile.mjs`: a field of a source may be a list of columns, the first non-empty wins
+  (`"id": ["SrcSupplierId", "SrcVendorCode"]`), so that the golden records read for the uniqueness
+  checks show the source key of either ERP instead of an empty id.
+
 ## [0.5.0] - 2026-12-22
 
 - Referentials on another tenant: the optional keys `referentials.url` and `referentials.semProfile`

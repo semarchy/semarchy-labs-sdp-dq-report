@@ -26,7 +26,10 @@
 // per item; mappings are grouped only by source system and code set (one item = one nomenclature
 // of one source system). Pushing is the owner's decision: --push without --yes only prints what would be sent. Only new
 // keys are sent: existing requests and mappings (any status, RETIRED included) are read first and
-// skipped, never overwritten. The token comes from `sem auth token` and is never printed.
+// skipped, never overwritten. A proposed rule is skipped only when GovernanceRules holds the same
+// rule (same title or statement, any status); a different rule under the same code is sent under
+// the next free code of the target (all statuses counted). The token comes from `sem auth token`
+// and is never printed.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -154,10 +157,7 @@ export function buildContributions(dir) {
     if (seenTitle.has(t)) return seenTitle.get(t); // the same rule proposed by two auditors
     const m = /^([A-Za-z]+)-?(\d+)?/.exec(String(want).trim()); const prefix = (m?.[1] || 'DQ').toUpperCase();
     let code = m?.[2] ? `${prefix}-${m[2].padStart(3, '0')}` : null;
-    if (!code || taken.has(code)) {
-      const nums = [...taken].map((c) => new RegExp(`^${prefix}-(\\d+)$`).exec(c)?.[1]).filter(Boolean).map(Number);
-      code = `${prefix}-${String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, '0')}`;
-    }
+    if (!code || taken.has(code)) code = nextFreeCode(prefix, taken);
     taken.add(code); seenTitle.set(t, code); return code;
   };
   // rehearsal 18 Dec (2): DQ-105 came back from Rule review with no ImplementationPattern (the steward
@@ -226,21 +226,39 @@ export function contributionItems(c) {
   for (const x of c.records) { const it = x.item || x.key; if (!m.has(it)) m.set(it, []); m.get(it).push(x); }
   return [...m].map(([item, records]) => ({ item, records }));
 }
+// the same rule: same title or same statement (case and spaces aside), whatever its code
+const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+export const sameRule = (a, b) => (!!norm(a.Title) && norm(a.Title) === norm(b.Title)) || (!!norm(a.Statement) && norm(a.Statement) === norm(b.Statement));
+// the next free code of a prefix (DQ-105 -> DQ-106) against every code given: rules of any status
+// (IN_REVIEW, proposed, rejected, retired included) and the codes already taken in this push
+export function nextFreeCode(prefix, codes) {
+  const nums = [...codes].map((c) => new RegExp(`^${prefix}-(\\d+)$`).exec(String(c))?.[1]).filter(Boolean).map(Number);
+  return `${prefix}-${String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, '0')}`;
+}
+// every rule (GD and MI, any status) whose code has the prefix of one of the given codes (DQ-105 -> DQ-%)
+const prefixOf = (code) => String(code).replace(/-?\d+$/, '');
+async function rulesOfPrefixes(dl, entity, codes) {
+  const out = [];
+  for (const p of new Set(codes.map(prefixOf).filter(Boolean))) for (const view of VIEWS) out.push(...await query(dl, entity, view, `Code LIKE '${p.replace(/'/g, "''")}-%'`));
+  return out;
+}
 // key -> status of what the target already holds for these records (any status, RETIRED and
 // REJECTED included): such a record is never sent again, and the report says so instead of offering it
 async function existingKeys(c, name) {
   const out = new Map(), entity = c.records[0]?.entity || c.entity;
   const q = (v) => `'${String(v).replace(/'/g, "''")}'`;
-  if (name === 'reference-codes' || name === 'governance-rules') {
+  if (name === 'governance-rules') {
+    // rehearsal 22 Dec: a rule is "already there" only when the referential holds the same rule (same
+    // title or statement), under its code or another one, any status. Another rule that holds the same
+    // code (two participants both given DQ-105) is a collision: pushContribution renumbers it, it is
+    // not skipped. Read: every rule of the codes' prefixes, and the rules of the same titles.
+    const held = [...await rulesOfPrefixes(c.dataLocation, entity, c.records.map((x) => x.record.Code))];
+    for (const view of VIEWS) held.push(...await query(c.dataLocation, entity, view, `Title IN (${c.records.map((x) => q(x.record.Title)).join(',')})`));
+    for (const x of c.records) { const m = held.find((h) => sameRule(x.record, h)); if (m) out.set(x.key, `${m.LifecycleStatus} as ${m.Code}`); }
+  } else if (name === 'reference-codes') {
     // a test run: one code entity per record (Country XK, Currency...), read in GD and MI, any status
     const byEntity = new Map(); for (const x of c.records) { const e = x.entity || entity; byEntity.set(e, [...(byEntity.get(e) || []), x]); }
-    for (const [e, recs] of byEntity) for (const view of VIEWS) for (const m of await query(c.dataLocation, e, view, `Code IN (${recs.map((x) => q(x.record.Code)).join(',')})`))
-      out.set(name === 'reference-codes' ? `${e}|${m.Code}` : m.Code, m.Status ?? m.LifecycleStatus);
-    // a rule already proposed or approved under another code (same title): the same decision
-    if (name === 'governance-rules') for (const view of VIEWS) for (const m of await query(c.dataLocation, entity, view, `Title IN (${c.records.map((x) => q(x.record.Title)).join(',')})`)) {
-      const x = c.records.find((r) => String(r.record.Title).trim().toLowerCase() === String(m.Title).trim().toLowerCase());
-      if (x && !out.has(x.key)) out.set(x.key, `${m.LifecycleStatus} as ${m.Code}`);
-    }
+    for (const [e, recs] of byEntity) for (const view of VIEWS) for (const m of await query(c.dataLocation, e, view, `Code IN (${recs.map((x) => q(x.record.Code)).join(',')})`)) out.set(`${e}|${m.Code}`, m.Status);
   } else if (name === 'reference-mappings') {
     for (const cs of new Set(c.records.map((x) => x.record.CodeSet)))
       for (const view of VIEWS) for (const m of await query(c.dataLocation, c.entity, view, `CodeSet = '${cs}'`)) out.set(`${m.FID_SourceSystem ?? m.SourceSystem?.Code ?? m.SourceSystem}|${cs}|${m.SourceCode}`, m.Status);
@@ -289,11 +307,26 @@ export async function pushContribution(dir, name, { item, only, dryRun = false }
   if (!HOST || !c.dataLocation) return { status: 400, error: `referentials.url (or tenant.url) and the data location of ${c.dataProduct} are needed in sdp-toolkit.config.json` };
   const entity = c.records[0].entity || c.entity;
   const byCode = name === 'reference-codes' || name === 'governance-rules';
-  const codesIn = () => `Code IN (${c.records.map((x) => `'${String(x.record.Code).replace(/'/g, "''")}'`).join(',')})`;
+  const codesIn = () => `Code IN (${fresh.map((x) => `'${String(x.record.Code).replace(/'/g, "''")}'`).join(',')})`;
   // a proposed code or rule is never sent over an existing one (any status): it would change it
-  const existing = new Set((await existingKeys(c, name)).keys());
+  const existingMap = await existingKeys(c, name);
+  const existing = new Set(existingMap.keys());
   let fresh = c.records.filter((x) => !existing.has(x.key));
   const alreadyThere = c.records.length - fresh.length;
+  // rehearsal 22 Dec: a new rule whose code another rule already holds (any status: two participants
+  // given DQ-105 from the same rules in force) gets the next free code of the target, so that both
+  // rules land in review; only the same rule (same title or statement) is skipped, above
+  const renumbered = {};
+  if (name === 'governance-rules' && fresh.length) {
+    const codes = new Set((await rulesOfPrefixes(c.dataLocation, entity, fresh.map((x) => x.record.Code))).map((m) => m.Code).filter(Boolean));
+    const held = new Set(codes);
+    fresh = fresh.map((x) => {
+      if (!held.has(x.record.Code)) { codes.add(x.record.Code); return x; }
+      const code = nextFreeCode(prefixOf(x.record.Code), codes); codes.add(code);
+      renumbered[x.record.Code] = code;
+      return { ...x, key: code, record: { ...x.record, Code: code } };
+    });
+  }
   // a mapping needs a source system of the SourceSystem code set: an unknown one is rejected by
   // ReferenceData without an error the load would report, so it is never sent
   let unknownSystems = [];
@@ -305,8 +338,9 @@ export async function pushContribution(dir, name, { item, only, dryRun = false }
   const body = { action: 'CREATE_LOAD_AND_SUBMIT', programName: 'dq-report', loadDescription: `${c.label} from the data quality audit of ${c.records[0]?.record.RequestingDataProduct || c.records[0]?.record.ProposedBy || ''}`.trim(), jobName: c.job,
     persistOptions: { defaultPublisherId: c.publisher, missingIdBehavior: 'GENERATE', persistMode: 'ALWAYS', optionsPerEntity: { [entity]: { enrichers: [], validations: [] } } }, persistRecords: { [entity]: fresh.map((x) => x.record) } };
   const res = { item, ...(only ? { only } : {}), target: `${c.dataProduct} ${c.dataLocation} ${entity}`, toSend: fresh.length, skipped: alreadyThere,
+    ...(Object.keys(renumbered).length ? { renumbered, note: Object.entries(renumbered).map(([a, b]) => `${a} is already the code of another rule in ${c.dataProduct}: sent as ${b}`).join('; ') } : {}),
     ...(unknownSystems.length ? { notSent: `source system(s) ${unknownSystems.join(', ')} unknown to the SourceSystem code set: request them first (Kind OTHER, Subject SOURCE_SYSTEM), then audit again` } : {}) };
-  if (!fresh.length) return { status: unknownSystems.length ? 409 : 200, ...res, ...(unknownSystems.length ? { error: res.notSent } : { note: byCode ? `${item} already exists in ${entity}: propose a mapping or a change request instead` : 'everything already exists' }) };
+  if (!fresh.length) return { status: unknownSystems.length ? 409 : 200, ...res, ...(unknownSystems.length ? { error: res.notSent } : { note: name === 'governance-rules' ? `the same rule is already in ${c.dataProduct} (${[...new Set(c.records.map((x) => existingMap.get(x.key)).filter(Boolean))].join(', ') || 'present'}): not sent again` : byCode ? `${item} already exists in ${entity}: propose a mapping or a change request instead` : 'everything already exists' }) };
   if (dryRun) { console.log(`[dry run] POST ${HOST}/dm/api/rest/loads/${c.dataLocation} ${entity} x${fresh.length} job ${c.job} publisher ${c.publisher}`); return { status: 200, ...res, dryRun: true }; }
   const r = await fetch(`${HOST}/dm/api/rest/loads/${c.dataLocation}`, { method: 'POST', headers: { Authorization: `Bearer ${auth()}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const txt = await r.text().catch(() => ''); let j = {}; try { j = JSON.parse(txt); } catch {}

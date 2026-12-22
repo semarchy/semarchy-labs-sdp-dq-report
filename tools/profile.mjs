@@ -109,8 +109,11 @@ function csv(file, sep) {
 }
 const pick = (o, p) => String(p).split('.').reduce((x, k) => (x == null ? undefined : x[k]), o);
 const blank = (v) => v == null || String(v).trim() === '';
-// a field is a column/path, or { from, map: {value: label}, empty, nonEmpty, match/then/else }
+// a field is a column/path, or { from, map: {value: label}, empty, nonEmpty, match/then/else }, or a
+// list of them: the first that is not empty (rehearsal 22 Dec: the golden records of two ERPs keep the
+// source key in SrcSupplierId or SrcVendorCode; ["SrcSupplierId", "SrcVendorCode"] shows either)
 function value(raw, spec) {
+  if (Array.isArray(spec)) { for (const s of spec) { const v = value(raw, s); if (!blank(v)) return v; } return null; }
   if (typeof spec === 'string') { const v = pick(raw, spec); return blank(v) ? null : typeof v === 'string' ? v.trim() : v; }
   const v0 = pick(raw, spec.from), v = typeof v0 === 'string' ? v0.trim() : v0;
   if (spec.map && !blank(v) && String(v) in spec.map) return spec.map[String(v)];
@@ -138,7 +141,8 @@ async function readSource(s) {
     const r = { source: s.publisher || s.name, _entity: entity };
     // the raw value of each field is kept (not enumerable) for the whitespace check: value() trims
     const rawOf = {}; Object.defineProperty(r, '_raw', { value: rawOf, enumerable: false });
-    if (s.fields) for (const [k, spec] of Object.entries(s.fields)) { r[k] = value(raw, spec); rawOf[k] = pick(raw, typeof spec === 'string' ? spec : spec.from); }
+    const rawPick = (spec) => (Array.isArray(spec) ? spec.map(rawPick).find((v) => !blank(v)) ?? spec.map(rawPick).find((v) => v !== undefined) : pick(raw, typeof spec === 'string' ? spec : spec.from));
+    if (s.fields) for (const [k, spec] of Object.entries(s.fields)) { r[k] = value(raw, spec); rawOf[k] = rawPick(spec); }
     else for (const [k, v] of Object.entries(raw)) { r[k] = blank(v) ? null : typeof v === 'string' ? v.trim() : v; rawOf[k] = v; }
     return r;
   });
