@@ -4,6 +4,11 @@
     "url": "https://<tenant>.semarchy.net",
     "semProfile": "<profile listed by `sem profiles`>"
   },
+  "referentials": {
+    "_comment": "Optional: the tenant of GovernanceRules and ReferenceData when it is not tenant.url. Remove this block otherwise.",
+    "url": "<https://<shared-tenant>.semarchy.net, or empty>",
+    "semProfile": "<profile signed in to referentials.url, or empty>"
+  },
   "governanceRules": {
     "dataLocation": "<data location of the GovernanceRules data product>",
     "mcpServer": "governance-rules",

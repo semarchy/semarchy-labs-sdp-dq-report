@@ -13,6 +13,11 @@
 //
 // Secrets never go in this file: the scripts get tokens from the CLI sign-in (`sem auth token`,
 // `gh auth`) or from environment variables.
+//
+// Two targets (semTarget): `tenant` (tenant.url, tenant.semProfile) holds the data products being
+// designed; `referentials` (referentials.url, referentials.semProfile) holds GovernanceRules and
+// ReferenceData. referentials.* is optional: without it the referentials live on tenant.url and
+// every call is made as before. Every `sem` call passes `-p <profile>` when a profile is set.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -29,26 +34,29 @@ export function getKey(cfg, key) {
 const empty = (v) => v == null || v === '' || (typeof v === 'string' && /^<.*>$|\s\|\s/.test(v));
 
 // What each skill needs. `when` limits a key to a configuration (for example ticketing.system).
+// The referentials need a URL: referentials.url, else tenant.url (single tenant).
+const refUrlSet = (c) => !empty(getKey(c, 'referentials.url'));
 const NEEDS = {
   'governance-check': (dp) => ['governanceRules.mcpServer'],
-  'reference-data': (dp) => ['tenant.url', 'referenceData.dataLocation'],
+  'reference-data': (dp) => [{ key: 'tenant.url', when: (c) => !refUrlSet(c) }, 'referenceData.dataLocation'],
   // governanceRules.* and referenceData.* are optional for dq-report: without them the report does
   // not check rule codes and sends no contributions (the plugins work alone or together)
   // tenant.url only when a data location is read (a profile of exported files needs none)
   'dq-report': (dp) => [
     'ticketing.system',
-    { key: 'tenant.url', when: (c) => !!(getKey(c, 'governanceRules.dataLocation') || getKey(c, 'referenceData.dataLocation') || (dp && getKey(c, `dataProducts.${dp}.dataLocation`))) },
+    { key: 'tenant.url', when: (c) => !!((!refUrlSet(c) && (getKey(c, 'governanceRules.dataLocation') || getKey(c, 'referenceData.dataLocation'))) || (dp && getKey(c, `dataProducts.${dp}.dataLocation`))) },
     ...(dp ? [`dataProducts.${dp}.folder`, `dataProducts.${dp}.dataLocation`] : ['dataProducts']),
     { key: 'ticketing.github.repo', when: (c) => getKey(c, 'ticketing.system') === 'github' },
     { key: 'ticketing.jira.site', when: (c) => getKey(c, 'ticketing.system') === 'jira' },
     { key: 'ticketing.jira.project', when: (c) => getKey(c, 'ticketing.system') === 'jira' }],
-  // tenant.semProfile is optional for every skill: without it, the active sem profile is used
+  // tenant.semProfile is optional for every skill: without it, the active sem profile is used.
+  // referentials.url and referentials.semProfile are optional too: without them, tenant.* is used.
 };
 // the keys the toolkit reads (sdp-toolkit.config.example.json)
-const KNOWN = [/^tenant\.(url|semProfile)$/, /^governanceRules\.(dataLocation|mcpServer|entity|inForceFilter)$/, /^referenceData\.(dataLocation|mcpServer)$/,
+const KNOWN = [/^tenant\.(url|semProfile)$/, /^referentials\.(url|semProfile)$/, /^governanceRules\.(dataLocation|mcpServer|entity|inForceFilter)$/, /^referenceData\.(dataLocation|mcpServer)$/,
   /^ticketing\.system$/, /^ticketing\.github\.repo$/, /^ticketing\.jira\.(site|project|issueType)$/, /^dataProducts\.[\w-]+\.(folder|dataLocation|mcpServer)$/];
-const KNOWN_HELP = 'tenant.url|semProfile, governanceRules.dataLocation|mcpServer|entity|inForceFilter, referenceData.dataLocation|mcpServer, ticketing.system, ticketing.github.repo, ticketing.jira.site|project|issueType, dataProducts.<Name>.folder|dataLocation|mcpServer';
-const KEYS = ['tenant.url', 'tenant.semProfile', 'governanceRules.dataLocation', 'governanceRules.mcpServer', 'governanceRules.entity', 'governanceRules.inForceFilter',
+const KNOWN_HELP = 'tenant.url|semProfile, referentials.url|semProfile, governanceRules.dataLocation|mcpServer|entity|inForceFilter, referenceData.dataLocation|mcpServer, ticketing.system, ticketing.github.repo, ticketing.jira.site|project|issueType, dataProducts.<Name>.folder|dataLocation|mcpServer';
+const KEYS = ['tenant.url', 'tenant.semProfile', 'referentials.url', 'referentials.semProfile', 'governanceRules.dataLocation', 'governanceRules.mcpServer', 'governanceRules.entity', 'governanceRules.inForceFilter',
   'referenceData.dataLocation', 'referenceData.mcpServer', 'ticketing.system', 'ticketing.github.repo', 'ticketing.jira.site', 'ticketing.jira.project', 'ticketing.jira.issueType'];
 const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
   for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
@@ -74,41 +82,77 @@ const run = (cmd, a = []) => {
   if (r.error && process.platform === 'win32') r = spawnSync(cmd, a.map((x) => (/\s/.test(x) ? `"${x}"` : x)), { encoding: 'utf8', shell: true });
   return r.status === 0 ? (r.stdout || r.stderr || '').trim() : null;
 };
+// ---------- the two targets: tenant (data products designed) and referentials ----------
+const hostOf = (u) => String(u || '').replace(/^https?:\/\//, '').replace(/[/?#].*$/, '').toLowerCase();
+const val = (cfg, k) => { const v = getKey(cfg, k); return empty(v) ? '' : String(v); };
+// { which, url, profile, urlKey, profileKey }: where the calls of one target go, and as which sem
+// profile. which = 'referentials' for GovernanceRules and ReferenceData, 'tenant' otherwise.
+// referentials.url unset: the referentials are on tenant.url, with tenant.semProfile (unchanged
+// behaviour). referentials.url on another host: referentials.semProfile, else the active profile.
+export function semTarget(cfg = loadConfig(), which = 'tenant') {
+  const t = { which: 'tenant', url: val(cfg, 'tenant.url').replace(/\/+$/, ''), profile: val(cfg, 'tenant.semProfile'), urlKey: 'tenant.url', profileKey: 'tenant.semProfile' };
+  if (which !== 'referentials') return t;
+  const url = val(cfg, 'referentials.url').replace(/\/+$/, ''), profile = val(cfg, 'referentials.semProfile');
+  if (!url) return { ...t, which: 'referentials', profile: profile || t.profile, profileKey: profile ? 'referentials.semProfile' : t.profileKey };
+  const same = hostOf(url) === hostOf(t.url);
+  return { which: 'referentials', url, profile: profile || (same ? t.profile : ''), urlKey: 'referentials.url', profileKey: profile || !same ? 'referentials.semProfile' : t.profileKey };
+}
+// true when the referentials are on another tenant than the data products (two sign-ins)
+export const splitTargets = (cfg = loadConfig()) => { const a = semTarget(cfg, 'tenant'), b = semTarget(cfg, 'referentials'); return hostOf(a.url) !== hostOf(b.url) || a.profile !== b.profile; };
+// the `-p <profile>` arguments of a sem call for a target ([] when no profile is set: active profile)
+const SAFE_PROFILE = /^[\w.@-]+$/;
+export function semArgs(target) {
+  const p = typeof target === 'string' ? target : target?.profile;
+  if (!p) return [];
+  if (!SAFE_PROFILE.test(p)) throw new Error(`sem profile name not allowed: ${JSON.stringify(p)} (letters, digits, . _ - @)`);
+  return ['-p', p];
+}
+// the same, as a string for a shell command line (execSync)
+export const semFlags = (target) => semArgs(target).map((x) => ` ${x}`).join('');
 // the sem session token, in memory only (never printed). A test run: an expired sign-in surfaced as
 // "Command failed: sem auth token"; say what to do instead. expiresAt: the "will expire at" line of
-// the CLI's message (not the token), null when absent.
-export function semSession() {
-  const r = spawnSync('sem auth token', { encoding: 'utf8', shell: true });
+// the CLI's message (not the token), null when absent. profile: the sem profile (default: active).
+export function semSession(profile = '') {
+  const r = spawnSync(`sem auth token${semFlags(profile)}`, { encoding: 'utf8', shell: true });
   const token = r.status === 0 ? String(r.stdout || '').trim().split(/\r?\n/).pop() : '';
   const m = /will expire at\s+([\d-]+[ T][\d:]+)/i.exec(`${r.stderr || ''}\n${r.stdout || ''}`);
   return { token, expiresAt: m ? new Date(m[1].replace(' ', 'T')) : null };
 }
-let profileChecked = false;
-export function semToken() {
+const profileChecked = new Set();
+// The token of a target ('tenant' or 'referentials'), after checking that its sem profile is signed in
+// to its URL (once per target and process).
+export function semToken(which = 'tenant') {
+  const cfg = loadConfig(), t = semTarget(cfg, which);
   // the profile first: a token of another tenant gets an HTML error page back, not a 401
-  if (!profileChecked) { assertSemProfile(); profileChecked = true; }
-  const { token } = semSession();
-  if (!token) { const p = getKey(loadConfig(), 'tenant.semProfile'); throw new Error(`the sem sign-in has expired: run \`sem auth login\`${p ? ` (profile ${p})` : ''}, then retry; nothing was sent`); }
+  if (!profileChecked.has(which)) { assertSemProfile(cfg, which); profileChecked.add(which); }
+  const { token } = semSession(t.profile);
+  if (!token) throw new Error(`the sem sign-in has expired: run \`sem auth login${semFlags(t)}\`${t.url ? ` (${t.url})` : ''}, then retry; nothing was sent`);
   return token;
 }
-// The active sem profile against tenant.url: every REST call takes its token from that profile, so a
-// profile signed in to another tenant gets an HTTP 500 page back instead of data (tutorial run).
-// semProfileMismatch reads the output of `sem profiles` (the active line starts with *): null when
-// it points to the tenant of url, else { profile, signedTo }. Pure, for the contract tests.
-const hostOf = (u) => String(u || '').replace(/^https?:\/\//, '').replace(/[/?#].*$/, '').toLowerCase();
-export function semProfileMismatch(url, profilesOut) {
-  const active = String(profilesOut || '').split(/\r?\n/).find((l) => l.trim().startsWith('*')) || '';
-  if (active.toLowerCase().includes(hostOf(url))) return null;
-  const t = active.trim().replace(/^\*\s*/, '').replace(/\s+as\s+\S+@\S+.*$/, '').split(/\s+/).filter(Boolean);
-  return { profile: t[0] || 'none', signedTo: t.find((x) => /^https?:\/\/|\./.test(x) && x !== t[0]) || t[1] || 'no tenant' };
+// The sem profile of a target against its URL: every REST call takes its token from that profile, so
+// a profile signed in to another tenant gets an HTTP 500 page back instead of data (tutorial run).
+// semProfileMismatch reads the output of `sem profiles` (the active line starts with *; a name may be
+// shown as [name]): the line of `profile` when given, else the active one. null when it points to the
+// tenant of url, else { profile, signedTo }. Pure, for the contract tests.
+const profileName = (l) => (l.trim().replace(/^\*\s*/, '').split(/\s+/)[0] || '').replace(/^\[|\]$/g, '');
+export function semProfileLine(profilesOut, profile = '') {
+  const lines = String(profilesOut || '').split(/\r?\n/).filter((l) => l.trim());
+  return (profile ? lines.find((l) => profileName(l) === profile) : lines.find((l) => l.trim().startsWith('*'))) || '';
 }
-// Throws before any call when the active sem profile is signed in to another tenant than tenant.url.
+export function semProfileMismatch(url, profilesOut, profile = '') {
+  const line = semProfileLine(profilesOut, profile);
+  if (profile && !line) return { profile, signedTo: 'no tenant (no such profile)' };
+  if (line.toLowerCase().includes(hostOf(url))) return null;
+  const t = line.trim().replace(/^\*\s*/, '').replace(/\s+as\s+\S+@\S+.*$/, '').split(/\s+/).filter(Boolean);
+  return { profile: profileName(line) || 'none', signedTo: t.find((x) => /^https?:\/\/|\./.test(x) && x !== t[0]) || t[1] || 'no tenant' };
+}
+// Throws before any call when the sem profile of the target is signed in to another tenant than its URL.
 // Silent when sem cannot list its profiles (the call then fails on its own, with its own message).
-export function assertSemProfile(cfg = loadConfig()) {
-  const url = getKey(cfg, 'tenant.url'); if (!url) return;
+export function assertSemProfile(cfg = loadConfig(), which = 'tenant') {
+  const t = semTarget(cfg, which); if (!t.url) return;
   const out = run('sem', ['profiles']); if (out == null) return;
-  const m = semProfileMismatch(url, out);
-  if (m) throw new Error(`the sem profile ${m.profile} is signed in to ${m.signedTo}, not ${url}: run \`sem auth login\` with a profile for ${url} (\`sem profiles\` lists them), then retry; nothing was sent`);
+  const m = semProfileMismatch(t.url, out, t.profile);
+  if (m) throw new Error(`the sem profile ${m.profile} is signed in to ${m.signedTo}, not ${t.url}: run \`sem auth login\` with a profile for ${t.url} (\`sem profiles\` lists them) and set it in ${t.profileKey}, then retry; nothing was sent`);
 }
 // One line for an HTTP error whose body is not JSON (an HTML error page): status and a short hint.
 export function httpErrorLine(status, body = '') {
@@ -121,27 +165,22 @@ export function httpErrorLine(status, body = '') {
 const TOOLS = {
   node: () => (Number(process.versions.node.split('.')[0]) >= 18 ? `node ${process.versions.node}` : null),
   sem: () => (run('sem', ['version']) != null ? 'sem CLI' : null),
-  'sem sign-in': () => {
-    // the token lasts minutes but sem renews it at each call: its expiry is no reason to sign in
-    // again (rehearsal 18 Dec: "expires in 5 min" repeated for hours of a working session)
-    const { token } = semSession(); if (!token) return null;
-    return 'signed in (token not shown; sem renews it at each call)';
-  },
+  'sem sign-in': () => 'checked per target below',
   python: () => run('python', ['--version']) || run('python3', ['--version']),
   pyyaml: () => (run('python', ['-c', 'import yaml']) != null || run('python3', ['-c', 'import yaml']) != null ? 'PyYAML' : null),
   git: () => run('git', ['--version']),
   gh: () => (run('gh', ['auth', 'status']) != null ? 'gh signed in' : null),
 };
 const DOCTOR = {
-  'dq-report': (c) => ['node', ...(getKey(c, 'tenant.url') ? ['sem', 'sem sign-in'] : []), ...(getKey(c, 'ticketing.system') === 'github' ? ['gh'] : [])],
+  'dq-report': (c) => ['node', ...(getKey(c, 'tenant.url') || refUrlSet(c) ? ['sem', 'sem sign-in'] : []), ...(getKey(c, 'ticketing.system') === 'github' ? ['gh'] : [])],
   'governance-check': () => ['node', 'python', 'pyyaml', 'git', 'sem', 'sem sign-in'],
   'reference-data': () => ['node', 'sem', 'sem sign-in'],
 };
-const HINT = { sem: 'install the Semarchy CLI (sem)', 'sem sign-in': 'run `sem auth login` (the profile must point to the tenant of tenant.url)',
+const HINT = { sem: 'install the Semarchy CLI (sem)', 'sem sign-in': 'run `sem auth login` (the profile must point to the tenant of tenant.url, or of referentials.url for the referentials)',
   python: 'install Python 3', pyyaml: 'pip install pyyaml', git: 'install git', gh: 'install gh and run `gh auth login`', node: 'install Node.js 18 or later' };
 export function doctor(cfg, skill, dp) {
   if (!DOCTOR[skill]) throw new Error(`unknown skill ${skill}: ${Object.keys(DOCTOR).join(', ')}`);
-  const rows = DOCTOR[skill](cfg).map((t) => { const v = TOOLS[t](); return { item: t, ok: !!v, detail: v || HINT[t] }; });
+  const rows = DOCTOR[skill](cfg).filter((t) => t !== 'sem sign-in').map((t) => { const v = TOOLS[t](); return { item: t, ok: !!v, detail: v || HINT[t] }; });
   // context: every key the skill needs, present or not, then the values checked against the tenant
   const miss = new Set(missing(cfg, skill, dp));
   for (const n of NEEDS[skill](dp).map((x) => (typeof x === 'string' ? { key: x } : x)).filter((x) => !x.when || x.when(cfg)))
@@ -157,28 +196,40 @@ export function doctor(cfg, skill, dp) {
     const ok = /connected/i.test(st) && !/fail|needs/i.test(st);
     rows.push({ item: `MCP server ${mcp}`, ok, detail: out == null ? 'not configured in Claude Code: `claude mcp add` (see the README of the plugin)' : ok ? 'connected' : `${st.trim() || 'not connected'}: run /mcp to sign in; the skill falls back to the REST API meanwhile` });
   }
-  const url = getKey(cfg, 'tenant.url');
-  if (url && TOOLS.sem()) {
-    // the sem profile must point to the tenant of the context, or every REST call reads another tenant
-    const prof = run('sem', ['profiles']) || '';
-    const host = String(url).replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-    const active = (prof.split(/\r?\n/).find((l) => l.trim().startsWith('*')) || '');
-    const mm = semProfileMismatch(url, prof);
-    rows.push({ item: 'sem profile = tenant.url', ok: !mm, detail: !mm ? host : `the sem profile ${mm.profile} is signed in to ${mm.signedTo}, not ${url}: run \`sem auth login\`` });
-    const dls = [['governanceRules.dataLocation', skill !== 'reference-data'], ['referenceData.dataLocation', skill !== 'governance-check'],
-      ...(dp ? [[`dataProducts.${dp}.dataLocation`, skill === 'dq-report']] : [])];
+  // one pass per target (tenant, then referentials when they are on another tenant or profile): the
+  // sem profile must point to the URL of its target, or every REST call reads another tenant
+  if (!TOOLS.sem()) return rows;
+  const prof = run('sem', ['profiles']) || '';
+  const targets = [semTarget(cfg, 'tenant'), ...(splitTargets(cfg) ? [semTarget(cfg, 'referentials')] : [])].filter((t) => t.url);
+  // the data locations, each on its target: the referentials on referentials.url, the data products on tenant.url
+  const refT = semTarget(cfg, 'referentials');
+  const ofRef = (t) => t.which === 'referentials' || hostOf(t.url) === hostOf(refT.url) && t.profile === refT.profile;
+  for (const t of targets) {
+    const sfx = targets.length > 1 ? ` (${t.which})` : '';
+    const host = hostOf(t.url);
+    const mm = semProfileMismatch(t.url, prof, t.profile);
+    rows.push({ item: `sem profile = ${t.urlKey}${t.profile ? ` (${t.profile})` : ''}`, ok: !mm, detail: !mm ? host : `the sem profile ${mm.profile} is signed in to ${mm.signedTo}, not ${t.url}: run \`sem auth login\` with a profile for ${t.url} and set it in ${t.profileKey}` });
+    if (DOCTOR[skill](cfg).includes('sem sign-in')) {
+      // the token lasts minutes but sem renews it at each call: its expiry is no reason to sign in
+      // again (rehearsal 18 Dec: "expires in 5 min" repeated for hours of a working session)
+      const { token } = semSession(t.profile);
+      rows.push({ item: `sem sign-in${sfx}`, ok: !!token, detail: token ? 'signed in (token not shown; sem renews it at each call)' : `run \`sem auth login${semFlags(t)}\` on ${t.url}` });
+    }
+    const pa = semArgs(t);
+    const dls = [...(ofRef(t) ? [['governanceRules.dataLocation', skill !== 'reference-data'], ['referenceData.dataLocation', skill !== 'governance-check']] : []),
+      ...(dp && t.which === 'tenant' ? [[`dataProducts.${dp}.dataLocation`, skill === 'dq-report']] : [])];
     // roles: what the signed-in user holds (sem dm admin users), never the `emails` field of a role,
     // which only lists notification addresses. Review workflows need a steward and an owner.
-    const user = (active.match(/\bas\s+(\S+@\S+)/) || [])[1];
+    const user = (semProfileLine(prof, t.profile).match(/\bas\s+(\S+@\S+)/) || [])[1];
     const ROLES = { 'dq-report': [['ReferenceDataContributor', 'referenceData.dataLocation'], ['GovernanceContributor', 'governanceRules.dataLocation']],
       'reference-data': [['ReferenceDataContributor', 'referenceData.dataLocation']], 'governance-check': [['GovernanceContributor', 'governanceRules.dataLocation']] };
     const REVIEW = { 'referenceData.dataLocation': ['ReferenceDataSteward', 'ReferenceDataOwner'], 'governanceRules.dataLocation': ['GovernanceSteward', 'GovernanceOwner'] };
-    if (user) {
-      let held = null; try { held = new Set(JSON.parse(run('sem', ['dm', 'admin', 'users', 'get', user, '--json']) || '{}').roles || []); } catch { /* no admin access */ }
+    if (user && ofRef(t)) {
+      let held = null; try { held = new Set(JSON.parse(run('sem', ['dm', 'admin', 'users', 'get', user, '--json', ...pa]) || '{}').roles || []); } catch { /* no admin access */ }
       for (const [role, k] of ROLES[skill] || []) {
         if (!getKey(cfg, k) || empty(getKey(cfg, k))) continue;
-        rows.push(held ? { item: `role ${role}`, ok: held.has(role) || held.has(REVIEW[k][0]), detail: held.has(role) || held.has(REVIEW[k][0]) ? 'held by the signed-in user' : `not held: \`sem dm admin users assign <user> ${role}\` (contributions are refused with 403)` }
-          : { item: `role ${role}`, ok: false, detail: 'cannot read the user\'s roles (needs an admin): ask an administrator to check' });
+        rows.push(held ? { item: `role ${role}${sfx}`, ok: held.has(role) || held.has(REVIEW[k][0]), detail: held.has(role) || held.has(REVIEW[k][0]) ? 'held by the signed-in user' : `not held: \`sem dm admin users assign <user> ${role}${semFlags(t)}\` (contributions are refused with 403)` }
+          : { item: `role ${role}${sfx}`, ok: false, detail: 'cannot read the user\'s roles (needs an admin): ask an administrator to check' });
         // the review tasks fail with "Candidates are required" when no user holds these roles
         const rv = REVIEW[k].filter((r) => held && !held.has(r));
         if (held && !rv.length) rows.push({ item: `review roles ${REVIEW[k].join(', ')}`, ok: true, detail: 'held by the signed-in user' });
@@ -187,7 +238,7 @@ export function doctor(cfg, skill, dp) {
     }
     for (const [k, wanted] of dls) {
       const dl = getKey(cfg, k); if (!wanted || !dl || empty(dl)) continue;
-      const out = run('sem', ['dm', 'data-locations', 'get', dl, '--json']);
+      const out = run('sem', ['dm', 'data-locations', 'get', dl, '--json', ...pa]);
       let status = null; try { status = JSON.parse(out).status; } catch { /* not found or no access */ }
       rows.push({ item: `data location ${dl}`, ok: status === 'DL_READY', detail: status ? `${status}${status === 'DL_READY' ? '' : ' (not ready: deploying or failed)'}` : `not found on ${host}, or no access (${k})` });
     }

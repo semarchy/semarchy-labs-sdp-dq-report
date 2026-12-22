@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { loadConfig, getKey, semToken, httpErrorLine } from './toolkit-config.mjs';
+import { loadConfig, getKey, semToken, semTarget, httpErrorLine } from './toolkit-config.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d; };
@@ -34,6 +34,9 @@ const DP = C.dataProduct || fail('dataProduct missing in the profile configurati
 const MAIN = C.entity || 'main';
 const OUT = path.resolve(opt('out', path.resolve(BASE, C.output || 'output')));
 const HOST = String(C.tenant || getKey(TK, 'tenant.url') || '').replace(/\/+$/, '');
+// ReferenceData lives on the referentials target (referentials.url, else tenant.url); "tenant" in the
+// profile configuration still sets both when referentials.url is not set (single tenant)
+const REF_HOST = String(getKey(TK, 'referentials.url') ? semTarget(TK, 'referentials').url : HOST).replace(/\/+$/, '');
 const REF_DL = C.referenceData?.dataLocation || getKey(TK, 'referenceData.dataLocation') || '';
 const DP_DL = C.dataLocation || getKey(TK, `dataProducts.${DP}.dataLocation`) || '';
 const ID = C.idField || 'id', NAME = C.nameField || 'name';
@@ -48,15 +51,17 @@ if (REF_DL) {
 }
 
 // ---------- REST reads (read only) ----------
-let token = null;
-async function gd(dl, entity, view = 'GD', filter = '', soft = false) {
-  if (!HOST) fail('tenant URL unknown: set tenant.url in sdp-toolkit.config.json (or "tenant" in the profile configuration)');
+const tokens = {};
+// which: 'tenant' (the data product's records) or 'referentials' (ReferenceData code sets and mappings)
+async function gd(dl, entity, view = 'GD', filter = '', soft = false, which = 'tenant') {
+  const host = which === 'referentials' ? REF_HOST : HOST;
+  if (!host) fail(which === 'referentials' ? 'ReferenceData URL unknown: set referentials.url or tenant.url in sdp-toolkit.config.json' : 'tenant URL unknown: set tenant.url in sdp-toolkit.config.json (or "tenant" in the profile configuration)');
   if (!dl) fail(`data location unknown for ${entity}`);
-  try { token ??= semToken(); } catch (e) { fail(e.message); } // stops when the sem profile is signed in to another tenant
+  let token; try { token = (tokens[which] ??= semToken(which)); } catch (e) { fail(e.message); } // stops when the sem profile is signed in to another tenant
   const out = [];
   for (let offset = 0; ; offset += 1000) {
     const q = new URLSearchParams({ $limit: '1000', $offset: String(offset) }); if (filter) q.set('$f', filter);
-    const r = await fetch(`${HOST}/dm/api/rest/query/${dl}/${entity}/${view}?${q}`, { headers: { Authorization: `Bearer ${token}` } });
+    const r = await fetch(`${host}/dm/api/rest/query/${dl}/${entity}/${view}?${q}`, { headers: { Authorization: `Bearer ${token}` } });
     if (!r.ok) { if (soft) return []; fail(`${dl}/${entity}/${view}: ${httpErrorLine(r.status, await r.text().catch(() => ''))}`); }
     const recs = (await r.json()).records || [];
     out.push(...recs);
@@ -80,7 +85,7 @@ const refEntity = (spec) => {
   if (!dl && spec.soft) return Promise.resolve([]);
   if (!dl) fail(`check on ${spec.entity}: no ReferenceData data location (referenceData.dataLocation in sdp-toolkit.config.json)`);
   const e = spec.referenceEntity || spec.entity, k = `${dl}/${e}/${spec.filter || ''}`;
-  if (!refCache.has(k)) refCache.set(k, gd(dl, e, 'GD', spec.filter || '', !!spec.soft));
+  if (!refCache.has(k)) refCache.set(k, gd(dl, e, 'GD', spec.filter || '', !!spec.soft, 'referentials'));
   return refCache.get(k);
 };
 

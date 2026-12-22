@@ -19,6 +19,8 @@ each answer with `node <plugin>/tools/toolkit-config.mjs set <key> <value>`:
 | Key | Ask | Hint to give |
 |---|---|---|
 | `tenant.url` | URL of the Semarchy tenant | `https://<tenant>.semarchy.net`, no path |
+| `tenant.semProfile` | `sem` profile signed in to it | optional; `sem profiles` lists them |
+| `referentials.url`, `referentials.semProfile` | Tenant and `sem` profile of GovernanceRules and ReferenceData, when they are not on `tenant.url` | optional; never asked unless the user says the referentials are on another tenant. Rules, ReferenceData reads and contributions then go there |
 | `governanceRules.dataLocation` | Data location of the GovernanceRules data product, if the company has one | optional: read the rules in force (REST, read only) |
 | `governanceRules.mcpServer` | Name of its MCP server in Claude Code, if registered | optional; `claude mcp list` shows it |
 | `referenceData.dataLocation` | Data location of the ReferenceData data product | needed only by reference checks; empty otherwise |

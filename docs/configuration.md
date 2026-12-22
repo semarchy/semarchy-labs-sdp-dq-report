@@ -30,8 +30,10 @@ does not read and names the closest one (`--force` saves it anyway).
 
 | Key | Meaning | Used by |
 |---|---|---|
-| `tenant.url` | URL of the Semarchy tenant, `https://<tenant>.semarchy.net`, no path | all, when a tenant is read |
-| `tenant.semProfile` | `sem` profile to use (`sem profiles`); optional, the active profile otherwise | all |
+| `tenant.url` | URL of the Semarchy tenant of your data products, `https://<tenant>.semarchy.net`, no path | all, when a tenant is read |
+| `tenant.semProfile` | `sem` profile signed in to `tenant.url` (`sem profiles`), passed as `-p` to every `sem` call; optional, the active profile otherwise | all |
+| `referentials.url` | URL of the tenant that holds GovernanceRules and ReferenceData, when it is not `tenant.url`; optional | governance-check, reference-data, dq-report |
+| `referentials.semProfile` | `sem` profile signed in to `referentials.url`; optional (default: `tenant.semProfile` when both URLs are the same tenant, else the active profile) | same |
 | `governanceRules.dataLocation` | Data location of the GovernanceRules data product | governance-check (report), dq-report (optional) |
 | `governanceRules.mcpServer` | Name of its MCP server in Claude Code (`claude mcp list`) | governance-check (required), dq-report (optional) |
 | `governanceRules.entity` | Entity holding the rules, default `GovernanceRule` | dq-report |
@@ -56,6 +58,32 @@ Example:
   "dataProducts": { "Supplier": { "folder": ".", "dataLocation": "SUPPLIER_DEV" } }
 }
 ```
+
+### Referentials on another tenant
+
+By default everything is on `tenant.url`. When the shared referentials (GovernanceRules and
+ReferenceData) live on another tenant than the data products you design, set `referentials.url`
+and give each tenant its own `sem` profile, so that no one has to switch the active profile:
+
+```
+sem auth login -p team    --url https://<team-tenant>.semarchy.net
+sem auth login -p shared  --url https://<shared-tenant>.semarchy.net
+node <plugin>/tools/toolkit-config.mjs set tenant.url https://<team-tenant>.semarchy.net
+node <plugin>/tools/toolkit-config.mjs set tenant.semProfile team
+node <plugin>/tools/toolkit-config.mjs set referentials.url https://<shared-tenant>.semarchy.net
+node <plugin>/tools/toolkit-config.mjs set referentials.semProfile shared
+```
+
+What goes where:
+
+| Call | Target |
+|---|---|
+| Rules in force read by `build.mjs --write-rules`, implementations reported by `scan_rule_implementations.py --push`, contributions sent from the report (`contribute.mjs`), ReferenceData reads and proposals (`refdata.mjs`, `lookup-bundle.mjs --check-tenant`, reference checks of `profile.mjs`) | `referentials.url`, `referentials.semProfile` |
+| Records of the data product (`profile.mjs` REST sources), consumer data locations of `refdata.mjs copy-codes`, `resubmit` and `explain`, REST clients created by `refdata.mjs clients` (they point to `referentials.url`) | `tenant.url`, `tenant.semProfile` |
+
+`doctor` checks each profile against its URL, and the data locations and roles on their own tenant.
+The MCP servers of the referentials are registered with the URL of their tenant
+(`https://<shared-tenant>.semarchy.net/mcp/<DataLocation>/mcp`).
 
 ### Environment variables
 

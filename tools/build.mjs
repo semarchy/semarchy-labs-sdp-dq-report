@@ -17,7 +17,7 @@
 // <dir>/findings.json  written by the agent: the reading of the numbers (see the dq-report skill)
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadConfig, getKey, semToken, httpErrorLine } from './toolkit-config.mjs';
+import { loadConfig, getKey, semToken, semTarget, httpErrorLine } from './toolkit-config.mjs';
 import { buildContributions, TARGETS, targetStatus } from './contribute.mjs';
 
 const args = process.argv.slice(2);
@@ -25,17 +25,18 @@ const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 && args[
 if (!opt('dir')) { console.error('--dir <output folder of profile.mjs> is required'); process.exit(2); }
 const DIR = path.resolve(opt('dir'));
 const TKC = loadConfig();
-const HOST = String(opt('host', getKey(TKC, 'tenant.url') || '')).replace(/\/+$/, '');
+// the rules live on the referentials target (referentials.url, else tenant.url)
+const HOST = String(opt('host', semTarget(TKC, 'referentials').url || '')).replace(/\/+$/, '');
 const GOV = { dl: opt('rules-data-location', getKey(TKC, 'governanceRules.dataLocation') || ''), entity: getKey(TKC, 'governanceRules.entity') || 'GovernanceRule',
   filter: getKey(TKC, 'governanceRules.inForceFilter') || "LifecycleStatus = 'APPROVED'" };
 async function fetchRules() {
   const q = new URLSearchParams({ $limit: '2000', $f: GOV.filter });
-  const r = await fetch(`${HOST}/dm/api/rest/query/${GOV.dl}/${GOV.entity}/GD?${q}`, { headers: { Authorization: `Bearer ${semToken()}` } });
+  const r = await fetch(`${HOST}/dm/api/rest/query/${GOV.dl}/${GOV.entity}/GD?${q}`, { headers: { Authorization: `Bearer ${semToken('referentials')}` } });
   if (!r.ok) { console.error(`${GOV.dl}/${GOV.entity}: ${httpErrorLine(r.status, await r.text().catch(() => ''))}`); process.exit(2); }
   return (await r.json()).records;
 }
 if (args.includes('--write-rules')) {
-  if (!HOST || !GOV.dl) { console.error('--write-rules needs tenant.url and governanceRules.dataLocation in sdp-toolkit.config.json'); process.exit(2); }
+  if (!HOST || !GOV.dl) { console.error('--write-rules needs referentials.url (or tenant.url) and governanceRules.dataLocation in sdp-toolkit.config.json'); process.exit(2); }
   let recs; try { recs = await fetchRules(); } catch (e) { console.error(e.message); process.exit(2); }
   fs.mkdirSync(DIR, { recursive: true });
   // compact: the fields a reading needs (cost review 18 Dec: the full records, with rationale,

@@ -3,6 +3,17 @@
 All notable changes to this plugin. Versions follow the plugin version in
 `.claude-plugin/plugin.json`.
 
+## [0.5.0] - 2026-12-22
+
+- Referentials on another tenant: the optional keys `referentials.url` and `referentials.semProfile`
+  of `sdp-toolkit.config.json` point to the tenant of GovernanceRules and ReferenceData when it is
+  not `tenant.url`. The rules in force (`build.mjs --write-rules`), the ReferenceData reads of `profile.mjs` and the contributions (`contribute.mjs`) go there; the records of the data product stay on `tenant.url`.
+- Every `sem` call passes `-p <profile>`: `tenant.semProfile` for the data products,
+  `referentials.semProfile` for the referentials, so that no one has to switch the active profile.
+  Without these keys, nothing changes (one tenant, the active profile).
+- `toolkit-config.mjs doctor` checks each profile against its URL, and the data locations and roles
+  on their own tenant.
+
 ## [0.4.4] - 2026-12-21
 
 - Semarchy Labs banner at the top of the README.

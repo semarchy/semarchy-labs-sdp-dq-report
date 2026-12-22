@@ -31,10 +31,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { loadConfig, getKey, semToken, httpErrorLine } from './toolkit-config.mjs';
+import { loadConfig, getKey, semToken, semTarget, httpErrorLine } from './toolkit-config.mjs';
 
 const TKC = loadConfig();
-const HOST = String(getKey(TKC, 'tenant.url') || '').replace(/\/+$/, '');
+// every target below is a referential (ReferenceData, GovernanceRules): referentials.url, else tenant.url
+const HOST = semTarget(TKC, 'referentials').url;
 export const TARGETS = {
   'reference-mappings': { dataProduct: 'ReferenceData', dl: getKey(TKC, 'referenceData.dataLocation') || '', entity: 'SourceCodeMapping', label: 'Proposed source code mappings', review: 'Mapping review' },
   'reference-codes': { dataProduct: 'ReferenceData', dl: getKey(TKC, 'referenceData.dataLocation') || '', entity: null, label: 'Proposed codes', review: 'change workflow of the code set (Country change, Currency change...)' },
@@ -200,7 +201,7 @@ let token = null;
 // a fresh token every 20 minutes: serve.mjs lives for hours and sem tokens expire in about one
 // (a test run: every contribution sent after an hour failed with HTTP 500)
 let tokenAt = 0;
-const auth = () => { if (!token || Date.now() - tokenAt > 20 * 60e3) { token = semToken(); tokenAt = Date.now(); } return token; };
+const auth = () => { if (!token || Date.now() - tokenAt > 20 * 60e3) { token = semToken('referentials'); tokenAt = Date.now(); } return token; };
 // GD and MI (master records not certified yet); MI is skipped for basic entities, which have none
 const VIEWS = ['GD', 'MI'];
 async function query(dl, entity, view, filter) {
@@ -285,7 +286,7 @@ export async function pushContribution(dir, name, { item, only, dryRun = false }
     if (!one.length) return { status: 404, error: `no record ${only} in item ${item}: --only takes one of ${c.records.map((x) => String(x.key).split('|').pop()).join(', ')}` };
     c.records = one;
   }
-  if (!HOST || !c.dataLocation) return { status: 400, error: `tenant.url and the data location of ${c.dataProduct} are needed in sdp-toolkit.config.json` };
+  if (!HOST || !c.dataLocation) return { status: 400, error: `referentials.url (or tenant.url) and the data location of ${c.dataProduct} are needed in sdp-toolkit.config.json` };
   const entity = c.records[0].entity || c.entity;
   const byCode = name === 'reference-codes' || name === 'governance-rules';
   const codesIn = () => `Code IN (${c.records.map((x) => `'${String(x.record.Code).replace(/'/g, "''")}'`).join(',')})`;
